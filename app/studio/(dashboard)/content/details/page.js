@@ -5,12 +5,10 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArchiveRestore,
   Send,
   Undo2,
   Clock,
-  CheckCircle2,
-  XCircle,
-  FileEdit,
   Plus,
   Trash2,
   Upload as UploadIcon,
@@ -49,6 +47,16 @@ import {
   AUDIO_QUALITIES,
 } from "@/lib/constants/contentOptions";
 import { ApiError } from "@/lib/api/client";
+import { bulkAction, getLibraryOptions } from "@/lib/api/studioLibrary";
+import { StatusBadge, TYPE_LABEL } from "@/Components/studio/library/status";
+import ProfessionalDetails from "@/Components/studio/library/ProfessionalDetails";
+import { TitleHistory, TitleOverview } from "@/Components/studio/library/TitlePanels";
+
+const TABS = [
+  { value: "overview", label: "Overview" },
+  { value: "details", label: "Details & files" },
+  { value: "history", label: "History" },
+];
 
 const API = {
   movie: {
@@ -141,6 +149,17 @@ function ContentDetails() {
   const [savedAt, setSavedAt] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null); // { field, percent }
   const [scheduleDate, setScheduleDate] = useState("");
+  const [tab, setTab] = useState(() => (TABS.some((t) => t.value === searchParams.get("tab")) ? searchParams.get("tab") : "overview"));
+  // Bumped after every change so the Overview and History tabs refetch.
+  const [version, setVersion] = useState(0);
+  const [options, setOptions] = useState(null);
+  const bump = () => setVersion((v) => v + 1);
+
+  useEffect(() => {
+    getLibraryOptions()
+      .then(setOptions)
+      .catch(() => {});
+  }, []);
 
   const api = API[type];
   const fields = FIELD_SETS[type];
@@ -251,6 +270,7 @@ function ContentDetails() {
       );
       setTags((updated.tags || []).map((t) => ({ id: t.id, name: t.name })));
       setSavedAt(new Date());
+      bump();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Save failed.");
     } finally {
@@ -271,6 +291,7 @@ function ContentDetails() {
           onProgress: (percent) => setUploadProgress({ field, percent }),
         });
         load();
+        bump();
       } catch (err) {
         setError(err?.message || "Upload failed.");
       } finally {
@@ -300,6 +321,7 @@ function ContentDetails() {
       body.append("poster", file);
       const updated = await api.update(id, body);
       setContent(updated);
+      bump();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Upload failed.");
     } finally {
@@ -315,6 +337,7 @@ function ContentDetails() {
       body.append("banner", file);
       const updated = await api.update(id, body);
       setContent(updated);
+      bump();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Upload failed.");
     } finally {
@@ -327,6 +350,7 @@ function ContentDetails() {
     try {
       const updated = await api.publish(id);
       setContent(updated);
+      bump();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Couldn't submit for review.",
@@ -343,6 +367,7 @@ function ContentDetails() {
         new Date(scheduleDate).toISOString(),
       );
       setContent(updated);
+      bump();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't schedule.");
     }
@@ -353,11 +378,31 @@ function ContentDetails() {
     try {
       const updated = await api.unpublish(id);
       setContent(updated);
+      bump();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Couldn't pull to draft.",
       );
     }
+  }
+
+  async function handleRestore() {
+    setError(null);
+    try {
+      await bulkAction("restore", [{ type, id: Number(id) }]);
+      load();
+      bump();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't restore this title.");
+    }
+  }
+
+  // Professional details are sent as JSON to the same update endpoint.
+  async function saveProfessional(values) {
+    const updated = await api.update(id, values);
+    setContent(updated);
+    bump();
+    return updated;
   }
 
   if (loading) {
@@ -368,7 +413,7 @@ function ContentDetails() {
     return <p className="text-sm text-red-400">{error || "Not found."}</p>;
   }
 
-  const canSubmit = content.status === "draft" || content.status === "rejected";
+  const canSubmit = ["draft", "rejected", "changes_requested"].includes(content.status);
   const isLive =
     content.status === "published" || content.status === "scheduled";
 
@@ -385,7 +430,9 @@ function ContentDetails() {
           <h1 className="text-xl font-bold truncate">
             {content.title || "Untitled"}
           </h1>
-          <p className="text-xs text-zinc-500 capitalize">{type}</p>
+          <p className="text-xs text-zinc-500">
+            {TYPE_LABEL[type] || type} · #{id}
+          </p>
         </div>
         <StatusBadge status={content.status} />
       </div>
@@ -396,14 +443,54 @@ function ContentDetails() {
         </div>
       )}
 
-      {content.status === "rejected" && content.rejection_reason && (
+      {["rejected", "changes_requested"].includes(content.status) && content.rejection_reason && (
         <div className="bg-amber-950/30 border border-amber-900/50 text-amber-300 text-sm rounded-xl px-4 py-3">
-          <span className="font-medium">Rejected: </span>
+          <span className="font-medium">
+            {content.status === "rejected" ? "Not approved: " : "Changes requested: "}
+          </span>
           {content.rejection_reason}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {content.status === "archived" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
+          <span>This title is archived. It isn&apos;t visible anywhere until you restore it.</span>
+          <button
+            onClick={handleRestore}
+            className="flex items-center gap-1.5 rounded-full bg-[#272727] px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-[#383838]"
+          >
+            <ArchiveRestore size={13} /> Restore to draft
+          </button>
+        </div>
+      )}
+
+      <div className="flex gap-1 border-b border-[#272727]">
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            onClick={() => setTab(t.value)}
+            className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              tab === t.value ? "border-red-600 text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && (
+        <TitleOverview
+          type={type}
+          id={id}
+          version={version}
+          onGoToDetails={() => setTab("details")}
+          onShowHistory={() => setTab("history")}
+        />
+      )}
+
+      {tab === "history" && <TitleHistory type={type} id={id} version={version} />}
+
+      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${tab === "details" ? "" : "hidden"}`}>
         {/* Left: metadata form */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-[#181818] border border-[#272727] rounded-xl p-5 space-y-4">
@@ -591,6 +678,10 @@ function ContentDetails() {
             </div>
           </div>
 
+          {(type === "movie" || type === "series") && (
+            <ProfessionalDetails key={content.id} content={content} options={options} onSave={saveProfessional} />
+          )}
+
           {type === "series" && <EpisodesPanel seriesId={id} />}
           {type === "reel" && <ReelCollectionsPanel reelId={id} />}
         </div>
@@ -636,7 +727,7 @@ function ContentDetails() {
                   </button>
                 </div>
                 <p className="text-[11px] text-zinc-500">
-                  Submitting doesn&apos;t publish immediately — an admin reviews
+                  Submitting doesn&apos;t publish immediately. Rukolix reviews
                   it first.
                 </p>
               </>
@@ -644,8 +735,12 @@ function ContentDetails() {
 
             {content.status === "pending_review" && (
               <p className="text-xs text-amber-400 flex items-center gap-1.5">
-                <Clock size={13} /> Awaiting admin review.
+                <Clock size={13} /> Rukolix is reviewing this title.
               </p>
+            )}
+
+            {content.status === "archived" && (
+              <p className="text-xs text-zinc-500">Restore this title to draft before submitting it.</p>
             )}
 
             {isLive && (
@@ -794,44 +889,6 @@ function AssetSlot({
         </p>
       )}
     </div>
-  );
-}
-
-function StatusBadge({ status }) {
-  const config = {
-    published: {
-      icon: CheckCircle2,
-      cls: "bg-emerald-950/60 text-emerald-400 border-emerald-800/50",
-    },
-    scheduled: {
-      icon: Clock,
-      cls: "bg-blue-950/60 text-blue-400 border-blue-800/50",
-    },
-    pending_review: {
-      icon: Clock,
-      cls: "bg-amber-950/60 text-amber-400 border-amber-800/50",
-    },
-    rejected: {
-      icon: XCircle,
-      cls: "bg-red-950/60 text-red-400 border-red-800/50",
-    },
-    draft: {
-      icon: FileEdit,
-      cls: "bg-zinc-800/60 text-zinc-400 border-zinc-700/50",
-    },
-  }[status] || {
-    icon: FileEdit,
-    cls: "bg-zinc-800/60 text-zinc-400 border-zinc-700/50",
-  };
-  const Icon = config.icon;
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium border capitalize flex-shrink-0 ${config.cls}`}
-    >
-      <Icon size={12} />
-      {status.replace("_", " ")}
-    </span>
   );
 }
 

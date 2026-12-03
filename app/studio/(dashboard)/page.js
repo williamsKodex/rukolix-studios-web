@@ -3,293 +3,385 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowRight,
   BarChart2,
-  Upload,
+  CalendarClock,
+  CircleAlert,
   Eye,
-  Clock,
-  FileEdit,
-  XCircle,
-  CheckCircle2,
+  Link2,
+  PencilLine,
+  ShieldAlert,
   Star,
+  Upload,
+  Wallet,
+  XCircle,
 } from "lucide-react";
 import { getDashboardSummary } from "@/lib/api/distributorDashboard";
+import { getRevenueSummary } from "@/lib/api/distributorRevenue";
 import VerificationHub from "@/Components/studio/onboarding/VerificationHub";
+import { StatusBadge, TYPE_LABEL, formatDate, timeAgo } from "@/Components/studio/library/status";
+import { useCurrency } from "@/context/CurrencyContext";
 import { ApiError } from "@/lib/api/client";
 
+const PERIODS = [
+  { days: 7, label: "7 days", revenue: "7d" },
+  { days: 28, label: "28 days", revenue: "28d" },
+  { days: 90, label: "90 days", revenue: "90d" },
+  { days: 365, label: "12 months", revenue: "1y" },
+];
+
 export default function StudioDashboard() {
-  const [summary, setSummary] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [days, setDays] = useState(28);
+  const [state, setState] = useState(null); // { days, summary?, revenue?, error? }
 
   useEffect(() => {
     let cancelled = false;
+    const period = PERIODS.find((p) => p.days === days);
 
-    getDashboardSummary()
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Couldn't load your dashboard.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    Promise.all([
+      getDashboardSummary({ days }),
+      // Earnings are optional here: a 403 means monetisation is paused for
+      // this account, which the Earn page explains.
+      getRevenueSummary(period.revenue).catch(() => null),
+    ])
+      .then(([summary, revenue]) => !cancelled && setState({ days, summary, revenue }))
+      .catch((err) => !cancelled && setState({ days, error: err instanceof ApiError ? err.message : "Couldn't load your dashboard." }));
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [days]);
+
+  const loading = !state || state.days !== days;
+  const summary = state?.summary;
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto text-zinc-100">
+    <div className="mx-auto max-w-[1600px] space-y-6 text-zinc-100">
       <VerificationHub />
-      <div className="flex items-center justify-between">
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Studio Dashboard</h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Your content performance & catalog overview
-          </p>
+          <p className="mt-1 text-xs text-zinc-400">Your catalogue, what needs attention, and how it&apos;s doing</p>
         </div>
-        <Link
-          href="/studio/content"
-          className="flex items-center gap-2 bg-[#272727] hover:bg-[#383838] text-xs font-semibold py-2 px-4 rounded-full border border-zinc-700 transition-colors"
-        >
-          <Upload size={16} />
-          <span>Upload Title</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-full border border-[#303030] p-0.5" role="group" aria-label="Reporting period">
+            {PERIODS.map((p) => (
+              <button
+                key={p.days}
+                onClick={() => setDays(p.days)}
+                className={`rounded-full px-3 py-1.5 text-xs ${days === p.days ? "bg-[#272727] text-white" : "text-zinc-500 hover:text-zinc-300"}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <Link
+            href="/studio/content?upload=1"
+            className="flex items-center gap-2 rounded-full border border-zinc-700 bg-[#272727] px-4 py-2 text-xs font-semibold transition-colors hover:bg-[#383838]"
+          >
+            <Upload size={15} />
+            Upload title
+          </Link>
+        </div>
       </div>
 
-      {error && (
-        <div className="bg-red-950/30 border border-red-900/50 text-red-400 text-sm rounded-xl px-4 py-3">
-          {error}
-        </div>
-      )}
+      {state?.error && <div className="rounded-xl border border-red-900/50 bg-red-950/30 px-4 py-3 text-sm text-red-400">{state.error}</div>}
 
-      {loading ? (
-        <DashboardSkeleton />
+      {!summary ? (
+        loading ? <DashboardSkeleton /> : null
       ) : (
-        <>
-          <StatusChips totals={summary?.totals} />
+        <div className={loading ? "space-y-6 opacity-60 transition-opacity" : "space-y-6 transition-opacity"}>
+          <StatusStrip byStatus={summary.by_status} />
+          <Attention summary={summary} />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <LatestTitleCard title={summary?.latest_title} />
-            <CatalogPerformanceCard totals={summary?.totals} topTitle={summary?.top_title} />
-
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <NeedsWork rows={summary.needs_work} />
+              <RecentActivity rows={summary.recent_activity} />
+            </div>
             <div className="space-y-6">
-              <div className="bg-[#181818] border border-[#272727] rounded-xl p-5">
-                <h2 className="text-sm font-semibold text-zinc-200 mb-4">
-                  Production & Distribution News
-                </h2>
-                <div className="space-y-4 text-sm divide-y divide-[#272727]">
-                  <div className="pt-2 first:pt-0">
-                    <p className="text-zinc-300 font-medium hover:text-red-400 cursor-pointer">
-                      Updating 4K HDR master encoding specs
-                    </p>
-                  </div>
-                  <div className="pt-3">
-                    <p className="text-zinc-300 font-medium hover:text-red-400 cursor-pointer">
-                      Regional content distribution policy expansion
-                    </p>
-                  </div>
-                  <div className="pt-3">
-                    <p className="text-zinc-300 font-medium hover:text-red-400 cursor-pointer">
-                      Producer royalty and licensing clearance updates
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-[#181818] border border-[#272727] rounded-xl p-5">
-                <h2 className="text-sm font-semibold text-zinc-200 mb-1">
-                  Audience Reviews
-                </h2>
-                <p className="text-xs text-zinc-500">Coming soon.</p>
-              </div>
+              <EarningsCard revenue={state.revenue} days={days} />
+              <PeriodCard period={summary.period} days={days} totals={summary.totals} topTitle={summary.top_title} />
+              <ExpiringCard rows={summary.expiring_titles} />
+              <LatestTitleCard title={summary.latest_title} />
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
 }
 
-function StatusChips({ totals }) {
-  const chips = [
-    { label: "Published", value: totals?.published ?? 0, icon: CheckCircle2, tone: "text-emerald-400" },
-    { label: "Pending review", value: totals?.pending_review ?? 0, icon: Clock, tone: "text-amber-400" },
-    { label: "Draft", value: totals?.draft ?? 0, icon: FileEdit, tone: "text-zinc-400" },
-    { label: "Rejected", value: totals?.rejected ?? 0, icon: XCircle, tone: "text-red-400" },
-  ];
+/* ------------------------------------------------------------------ */
+
+const STRIP = [
+  ["published", "Live"],
+  ["scheduled", "Scheduled"],
+  ["pending_review", "In review"],
+  ["changes_requested", "Changes requested"],
+  ["rejected", "Not approved"],
+  ["draft", "Drafts"],
+];
+
+function StatusStrip({ byStatus = {} }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {STRIP.map(([status, label]) => (
+        <Link
+          key={status}
+          href={`/studio/content?status=${status}`}
+          className="flex items-center justify-between rounded-xl border border-[#272727] bg-[#181818] px-4 py-3 hover:border-[#3a3a3a]"
+        >
+          <div>
+            <div className="text-lg font-semibold leading-none tabular-nums">{byStatus[status] ?? 0}</div>
+            <div className="mt-1 text-[11px] text-zinc-500">{label}</div>
+          </div>
+          <StatusBadge status={status} />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function Attention({ summary }) {
+  const a = summary.attention;
+  const cards = [
+    { n: a.changes_requested, label: "need changes from Rukolix's review", icon: PencilLine, tone: "text-orange-300", href: "/studio/content?status=changes_requested" },
+    { n: a.rejected, label: "not approved", icon: XCircle, tone: "text-red-400", href: "/studio/content?status=rejected" },
+    { n: a.incomplete, label: "missing required details", icon: CircleAlert, tone: "text-amber-300", href: "/studio/content?readiness=incomplete" },
+    { n: a.expiring_licences, label: "licences end within 30 days", icon: CalendarClock, tone: "text-amber-300", href: "/studio/content?status=published" },
+    { n: a.imports_failed, label: "link imports failed", icon: Link2, tone: "text-red-400", href: "/studio/content/uploads" },
+    { n: a.imports_processing, label: "link imports processing", icon: Link2, tone: "text-blue-300", href: "/studio/content/uploads" },
+    { n: a.open_detections, label: "content detection alerts", icon: ShieldAlert, tone: "text-red-400", href: "/studio/copyright" },
+  ].filter((c) => c.n > 0);
+
+  if (!cards.length) {
+    return (
+      <div className="rounded-xl border border-emerald-900/40 bg-emerald-950/20 px-4 py-3 text-sm text-emerald-300">
+        Nothing needs your attention right now.
+      </div>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      {chips.map(({ label, value, icon: Icon, tone }) => (
-        <div
-          key={label}
-          className="bg-[#181818] border border-[#272727] rounded-xl px-4 py-3 flex items-center gap-3"
-        >
-          <Icon size={18} className={tone} />
-          <div>
-            <div className="text-lg font-semibold leading-none">{value}</div>
-            <div className="text-[11px] text-zinc-500 mt-1">{label}</div>
-          </div>
+    <div>
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-200">
+        <AlertTriangle size={15} className="text-amber-400" /> Needs your attention
+      </h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.map(({ n, label, icon: Icon, tone, href }) => (
+          <Link key={label} href={href} className="group flex items-center gap-3 rounded-xl border border-[#272727] bg-[#181818] px-4 py-3 hover:border-[#3a3a3a]">
+            <Icon size={18} className={tone} />
+            <p className="flex-1 text-sm text-zinc-300">
+              <span className="mr-1 text-lg font-semibold tabular-nums text-zinc-100">{n}</span>
+              {n === 1 ? label.replace(/^need /, "needs ").replace(/^licences end/, "licence ends") : label}
+            </p>
+            <ArrowRight size={14} className="text-zinc-600 group-hover:text-zinc-300" />
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function titleHref(t) {
+  return `/studio/content/details?type=${t.type}&id=${t.id}`;
+}
+
+function NeedsWork({ rows }) {
+  return (
+    <div className="rounded-xl border border-[#272727] bg-[#181818] p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-zinc-200">Titles to finish</h2>
+        <Link href="/studio/content?readiness=incomplete" className="text-xs text-zinc-400 hover:text-white">
+          See all
+        </Link>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-zinc-500">No drafts or returned titles. Everything is submitted or live.</p>
+      ) : (
+        <ul className="divide-y divide-[#272727]">
+          {rows.map((t) => (
+            <li key={`${t.type}:${t.id}`}>
+              <Link href={titleHref(t)} className="flex items-center gap-3 py-3 hover:bg-white/[0.01]">
+                <div className="h-12 w-9 flex-shrink-0 rounded bg-[#272727] bg-cover bg-center" style={t.poster_url ? { backgroundImage: `url(${t.poster_url})` } : undefined} />
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-1 text-sm text-zinc-200">{t.title || "Untitled"}</p>
+                  <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                    {t.note ? `Rukolix: ${t.note}` : t.missing.length ? `Missing: ${t.missing.join(", ")}` : "Ready to submit"}
+                  </p>
+                </div>
+                <StatusBadge status={t.status} />
+                <span className={`w-10 text-right text-xs tabular-nums ${t.ready ? "text-emerald-400" : "text-zinc-400"}`}>{t.score}%</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function RecentActivity({ rows }) {
+  return (
+    <div className="rounded-xl border border-[#272727] bg-[#181818] p-5">
+      <h2 className="mb-4 text-sm font-semibold text-zinc-200">Recent activity</h2>
+      {rows.length === 0 ? (
+        <p className="text-sm text-zinc-500">Changes to your titles will appear here.</p>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((a) => (
+            <li key={a.id} className="flex items-start justify-between gap-3 text-sm">
+              <div className="min-w-0">
+                <p className="text-zinc-300">
+                  <Link href={titleHref(a.subject)} className="font-medium text-zinc-100 hover:text-red-400">
+                    {a.subject.title || "Untitled"}
+                  </Link>{" "}
+                  <span className="text-zinc-500">·</span> {a.summary}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  {TYPE_LABEL[a.subject.type]} · {a.actor}
+                </p>
+              </div>
+              <span className="shrink-0 text-[11px] text-zinc-500" title={formatDate(a.created_at, true)}>
+                {timeAgo(a.created_at)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function EarningsCard({ revenue, days }) {
+  const { format } = useCurrency();
+  const period = PERIODS.find((p) => p.days === days)?.label;
+
+  return (
+    <div className="rounded-xl border border-[#272727] bg-[#181818] p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+          <Wallet size={15} /> Earnings
+        </h2>
+        <Link href="/studio/monetization" className="text-xs text-zinc-400 hover:text-white">
+          Earn
+        </Link>
+      </div>
+      {!revenue ? (
+        <p className="text-sm text-zinc-500">Earnings aren&apos;t available for this account right now. See Earn for details.</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <Row label={`Earned, last ${period}`} value={format(revenue.estimated_earnings)} />
+          <Row label="Withdrawable now" value={format(revenue.withdrawable_balance ?? revenue.available_balance)} valueClass="text-emerald-400" />
+          {Number(revenue.held_balance) > 0 && <Row label="On hold (review period)" value={format(revenue.held_balance)} />}
+          {Number(revenue.pending) > 0 && <Row label="Withdrawals in progress" value={format(revenue.pending)} />}
+          <Row label="Lifetime" value={format(revenue.lifetime_earnings)} />
         </div>
-      ))}
+      )}
+    </div>
+  );
+}
+
+function PeriodCard({ period, days, totals, topTitle }) {
+  const label = PERIODS.find((p) => p.days === days)?.label;
+  return (
+    <div className="rounded-xl border border-[#272727] bg-[#181818] p-5">
+      <h2 className="text-sm font-semibold text-zinc-200">Catalogue</h2>
+      <p className="mb-4 text-xs text-zinc-500">Activity in the last {label}</p>
+      <div className="space-y-3 text-sm">
+        <Row label="Titles created" value={period.created} />
+        <Row label="Submitted for review" value={period.submitted} />
+        <Row label="Went live" value={period.published} />
+        <div className="border-t border-[#272727] pt-3" />
+        <Row label="Titles in catalogue" value={totals.titles} />
+        <Row label="Total views (all time)" value={(totals.views ?? 0).toLocaleString()} />
+      </div>
+      {topTitle && (
+        <p className="mt-4 flex items-center gap-1.5 border-t border-[#272727] pt-3 text-xs text-zinc-400">
+          <Star size={12} className="text-amber-400" />
+          Most viewed: <span className="font-medium text-zinc-200">{topTitle.title || "Untitled"}</span> ({topTitle.views.toLocaleString()})
+        </p>
+      )}
+      <Link href="/studio/analytics" className="mt-4 flex items-center justify-center gap-2 rounded-full bg-[#272727] py-2 text-xs font-medium transition-colors hover:bg-[#383838]">
+        <BarChart2 size={14} className="text-blue-400" /> Analytics
+      </Link>
+    </div>
+  );
+}
+
+function ExpiringCard({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <div className="rounded-xl border border-amber-900/40 bg-[#181818] p-5">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-200">
+        <CalendarClock size={15} className="text-amber-300" /> Licences ending soon
+      </h2>
+      <ul className="space-y-2.5">
+        {rows.map((t) => (
+          <li key={`${t.type}:${t.id}`} className="flex items-center justify-between gap-3 text-sm">
+            <Link href={titleHref(t)} className="line-clamp-1 text-zinc-200 hover:text-red-400">
+              {t.title || "Untitled"}
+            </Link>
+            <span className="shrink-0 text-xs text-amber-300">{formatDate(t.available_until)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
 function LatestTitleCard({ title }) {
-  return (
-    <div className="bg-[#181818] border border-[#272727] rounded-xl p-5 flex flex-col justify-between">
-      <div>
-        <div className="flex justify-between items-start mb-4">
-          <h2 className="text-sm font-semibold text-zinc-200">Latest Title</h2>
-          {title && (
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-medium border capitalize ${statusBadgeClasses(
-                title.status
-              )}`}
-            >
-              {title.status.replace("_", " ")}
-            </span>
-          )}
-        </div>
-
-        {!title ? (
-          <EmptyState />
-        ) : (
-          <>
-            <div
-              className="relative aspect-video w-full bg-black rounded-lg overflow-hidden border border-[#272727] flex items-center justify-center mb-4 bg-cover bg-center"
-              style={title.poster_url ? { backgroundImage: `url(${title.poster_url})` } : undefined}
-            >
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent flex flex-col justify-end p-3">
-                <span className="text-sm font-semibold text-white line-clamp-1">
-                  {title.title || "Untitled"}
-                </span>
-                <span className="text-[11px] text-zinc-400 capitalize">{title.type}</span>
-              </div>
-            </div>
-
-            <div className="space-y-3 py-3 text-sm">
-              <Row label="Views" value={title.views.toLocaleString()} />
-              <Row
-                label="Completion rate (approx.)"
-                value={title.completion_rate_approx !== null ? `${title.completion_rate_approx}%` : "—"}
-              />
-              <Row
-                label="Rating"
-                value={title.rating !== null ? `${title.rating.toFixed(1)} / 5.0` : "No ratings yet"}
-                valueClass={title.rating !== null ? "text-emerald-400" : ""}
-              />
-            </div>
-          </>
-        )}
+  if (!title) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#272727] py-10 text-center">
+        <Eye size={24} className="mb-2 text-zinc-600" />
+        <p className="text-sm text-zinc-400">Nothing uploaded yet.</p>
+        <Link href="/studio/content?upload=1" className="mt-2 text-xs text-red-500 hover:text-red-400">
+          Upload your first title
+        </Link>
       </div>
-
-      {title && (
-        <div className="pt-4 border-t border-[#272727] flex items-center gap-2">
-          <Link
-            href={`/studio/analytics?type=${title.type}&id=${title.id}`}
-            className="flex-1 flex items-center justify-center gap-2 bg-[#272727] hover:bg-[#383838] text-xs font-medium py-2 rounded-full transition-colors"
-          >
-            <BarChart2 size={14} className="text-blue-400" />
-            <span>Title Analytics</span>
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CatalogPerformanceCard({ totals, topTitle }) {
+    );
+  }
   return (
-    <div className="bg-[#181818] border border-[#272727] rounded-xl p-5 flex flex-col justify-between">
-      <div>
-        <h2 className="text-sm font-semibold text-zinc-200 mb-1">Catalog Performance</h2>
-        <p className="text-xs text-zinc-400 mb-4">Across your whole catalog</p>
-        <div className="text-4xl font-bold text-zinc-100 mb-6 flex items-baseline gap-2">
-          <span>{(totals?.views ?? 0).toLocaleString()}</span>
-          <span className="text-xs font-normal text-zinc-400">total views</span>
+    <Link href={titleHref(title)} className="block overflow-hidden rounded-xl border border-[#272727] bg-[#181818] hover:border-[#3a3a3a]">
+      <div className="relative aspect-video w-full bg-black bg-cover bg-center" style={title.poster_url ? { backgroundImage: `url(${title.poster_url})` } : undefined}>
+        <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/90 via-black/20 to-transparent p-3">
+          <span className="text-[11px] uppercase tracking-wider text-zinc-400">Latest upload</span>
+          <span className="line-clamp-1 text-sm font-semibold text-white">{title.title || "Untitled"}</span>
         </div>
-
-        <div className="space-y-4 border-t border-[#272727] pt-4">
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-zinc-400">Titles uploaded</span>
-            <span className="font-semibold text-zinc-200">{totals?.titles ?? 0}</span>
-          </div>
-        </div>
-
-        {topTitle && (
-          <div className="border-t border-[#272727] pt-4 mt-4">
-            <span className="text-xs font-medium text-zinc-300 flex items-center gap-1.5 mb-1">
-              <Star size={12} className="text-amber-400" />
-              Top Performing Title
-            </span>
-            <span className="text-xs text-zinc-400 font-semibold">
-              {topTitle.title || "Untitled"} ({topTitle.views.toLocaleString()} views)
-            </span>
-          </div>
-        )}
       </div>
-
-      <Link
-        href="/studio/analytics"
-        className="w-full text-center bg-[#272727] hover:bg-[#383838] text-xs font-medium py-2 rounded-full transition-colors mt-6"
-      >
-        View Deep Analytics
-      </Link>
-    </div>
+      <div className="flex items-center justify-between p-3">
+        <span className="text-xs text-zinc-500">{TYPE_LABEL[title.type]}</span>
+        <StatusBadge status={title.status} />
+      </div>
+    </Link>
   );
 }
 
 function Row({ label, value, valueClass = "text-zinc-200" }) {
   return (
-    <div className="flex justify-between items-center">
+    <div className="flex items-center justify-between">
       <span className="text-zinc-400">{label}</span>
-      <span className={`font-semibold ${valueClass}`}>{value}</span>
+      <span className={`font-semibold tabular-nums ${valueClass}`}>{value}</span>
     </div>
   );
-}
-
-function EmptyState() {
-  return (
-    <div className="flex flex-col items-center justify-center text-center py-10 border border-dashed border-[#272727] rounded-lg">
-      <Eye size={24} className="text-zinc-600 mb-2" />
-      <p className="text-sm text-zinc-400">Nothing uploaded yet.</p>
-      <Link
-        href="/studio/content"
-        className="text-xs text-red-500 hover:text-red-400 mt-2"
-      >
-        Upload your first title
-      </Link>
-    </div>
-  );
-}
-
-function statusBadgeClasses(status) {
-  switch (status) {
-    case "published":
-    case "scheduled":
-      return "bg-emerald-950/60 text-emerald-400 border-emerald-800/50";
-    case "pending_review":
-      return "bg-amber-950/60 text-amber-400 border-amber-800/50";
-    case "rejected":
-      return "bg-red-950/60 text-red-400 border-red-800/50";
-    default:
-      return "bg-zinc-800/60 text-zinc-400 border-zinc-700/50";
-  }
 }
 
 function DashboardSkeleton() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="bg-[#181818] border border-[#272727] rounded-xl p-5 h-64" />
-      ))}
+    <div className="animate-pulse space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-16 rounded-xl border border-[#272727] bg-[#181818]" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="h-80 rounded-xl border border-[#272727] bg-[#181818] lg:col-span-2" />
+        <div className="h-80 rounded-xl border border-[#272727] bg-[#181818]" />
+      </div>
     </div>
   );
 }
