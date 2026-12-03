@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+  --color-rukolix-red: #b80505;
+  --color-rukolix-pink: #F783C7;
+  --color-rukolix-blue: #1E3A8A;
+  --color-rukolix-green: #22C55E;
+  --color-rukolix-yellow: #F59E0B;
+  --color-rukolix-danger: #EF4444;
+
+  /* Optional shades */
+  --color-rukolix-pink-50: #FFF1F8;
+  --color-rukolix-pink-100: #FFE3F1;
+  --color-rukolix-pink-200: #FFC7E3;
+  --color-rukolix-pink-300: #FFA8D2;
+  --color-rukolix-pink-400: #F783C7;
+  --color-rukolix-pink-500: #F55AB4;
+  --color-rukolix-pink-600: #E63A9F;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  /* Rukolix Brand Colors */
+  --color-rukolix-pink: #F783C7;
+  --color-rukolix-red: #b80505;
+  --color-rukolix-blue: #1E3A8A;
+  --color-rukolix-green: #22C55E;
+  --color-rukolix-yellow: #F59E0B;
+  --color-rukolix-danger: #EF4444;
+
+  /* Optional shades */
+  --color-rukolix-pink-50: #FFF1F8;
+  --color-rukolix-pink-100: #FFE3F1;
+  --color-rukolix-pink-200: #FFC7E3;
+  --color-rukolix-pink-300: #FFA8D2;
+  --color-rukolix-pink-400: #F783C7;
+  --color-rukolix-pink-500: #F55AB4;
+  --color-rukolix-pink-600: #E63A9F;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+
+/* ============ 3D Product Shelf ============ */
+.shelf-scene {
+  perspective: 1600px;
+  perspective-origin: 50% 35%;
+}
+
+.shelf-rig {
+  transform-style: preserve-3d;
+  animation: shelf-spin 26s linear infinite;
+}
+
+.shelf-scene:hover .shelf-rig,
+.shelf-scene:focus-within .shelf-rig {
+  animation-play-state: paused;
+}
+
+@keyframes shelf-spin {
+  from {
+    transform: rotateY(0deg);
+  }
+
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-rig {
+    animation: none;
+  }
+}
