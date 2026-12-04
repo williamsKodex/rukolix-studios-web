@@ -103,6 +103,7 @@ import {
   MessageSquarePlus,
   CircleQuestionMark,
   Radio,
+  FileCheck2,
 } from "lucide-react";
 import Image from "next/image";
 
@@ -117,6 +118,7 @@ export default function StudioSidebar({
   const navItems = [
     { name: "Dashboard", icon: LayoutDashboard, href: "/studio" },
     { name: "Content", icon: PlaySquare, href: "/studio/content" },
+    { name: "Rights", icon: FileCheck2, href: "/studio/rights" },
     { name: "Live", icon: Radio, href: "/studio/live" },
     { name: "Analytics", icon: BarChart2, href: "/studio/analytics" },
     // { name: "Subtitles", icon: Subtitles, href: "/studio/subtitles" },

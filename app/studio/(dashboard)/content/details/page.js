@@ -51,10 +51,12 @@ import { bulkAction, getLibraryOptions } from "@/lib/api/studioLibrary";
 import { StatusBadge, TYPE_LABEL } from "@/Components/studio/library/status";
 import ProfessionalDetails from "@/Components/studio/library/ProfessionalDetails";
 import { TitleHistory, TitleOverview } from "@/Components/studio/library/TitlePanels";
+import RightsPanel from "@/Components/studio/rights/RightsPanel";
 
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "details", label: "Details & files" },
+  { value: "rights", label: "Rights" },
   { value: "history", label: "History" },
 ];
 
@@ -487,6 +489,8 @@ function ContentDetails() {
           onShowHistory={() => setTab("history")}
         />
       )}
+
+      {tab === "rights" && <RightsPanel type={type} id={id} />}
 
       {tab === "history" && <TitleHistory type={type} id={id} version={version} />}
 

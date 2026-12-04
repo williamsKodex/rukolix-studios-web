@@ -16,6 +16,7 @@ import {
   Upload,
   Wallet,
   XCircle,
+  FileCheck2,
 } from "lucide-react";
 import { getDashboardSummary } from "@/lib/api/distributorDashboard";
 import { getRevenueSummary } from "@/lib/api/distributorRevenue";
@@ -151,7 +152,9 @@ function Attention({ summary }) {
     { n: a.changes_requested, label: "need changes from Rukolix's review", icon: PencilLine, tone: "text-orange-300", href: "/studio/content?status=changes_requested" },
     { n: a.rejected, label: "not approved", icon: XCircle, tone: "text-red-400", href: "/studio/content?status=rejected" },
     { n: a.incomplete, label: "missing required details", icon: CircleAlert, tone: "text-amber-300", href: "/studio/content?readiness=incomplete" },
-    { n: a.expiring_licences, label: "licences end within 30 days", icon: CalendarClock, tone: "text-amber-300", href: "/studio/content?status=published" },
+    { n: a.expiring_licences, label: "licences end within 30 days", icon: CalendarClock, tone: "text-amber-300", href: "/studio/rights?state=expiring" },
+    { n: a.rights_changes_requested, label: "rights sent back by Rukolix", icon: FileCheck2, tone: "text-orange-300", href: "/studio/rights?state=attention" },
+    { n: a.rights_missing, label: "live titles without approved rights", icon: FileCheck2, tone: "text-amber-300", href: "/studio/rights?state=none" },
     { n: a.imports_failed, label: "link imports failed", icon: Link2, tone: "text-red-400", href: "/studio/content/uploads" },
     { n: a.imports_processing, label: "link imports processing", icon: Link2, tone: "text-blue-300", href: "/studio/content/uploads" },
     { n: a.open_detections, label: "content detection alerts", icon: ShieldAlert, tone: "text-red-400", href: "/studio/copyright" },
