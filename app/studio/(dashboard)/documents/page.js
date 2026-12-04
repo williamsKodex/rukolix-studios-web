@@ -12,6 +12,8 @@ import {
   downloadDocument,
 } from "@/lib/api/studioOperations";
 import { PageHeader, Card, ErrorBox, Empty, Button, Field, inputClass, Badge, formatDate, formatDateTime, formatBytes, errorMessage } from "@/Components/studio/operations/ui";
+import DocumentExtraction from "@/Components/studio/ai/DocumentExtraction";
+import { useAuth } from "@/context/AuthContext";
 
 /*
  * Document vault (Studios Phase 7, spec §18): contracts, licences, tax and
@@ -102,6 +104,7 @@ function UploadForm({ meta, onDone, onCancel }) {
 }
 
 function DocumentView({ id, meta, onBack }) {
+  const { can } = useAuth();
   const [version, setVersion] = useState(0);
   const [state, setState] = useState({ v: -1 });
   const [error, setError] = useState(null);
@@ -211,6 +214,8 @@ function DocumentView({ id, meta, onBack }) {
               </div>
             </Card>
           )}
+
+          {can("ai.use") && <DocumentExtraction sourceType="vault_document" sourceId={id} canReview={meta.can_manage} />}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card className="p-5">

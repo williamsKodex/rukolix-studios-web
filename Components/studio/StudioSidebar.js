@@ -110,6 +110,10 @@ import {
   FolderLock,
   Bell,
   ShieldCheck,
+  Clapperboard,
+  Image as ImageIcon,
+  FileSpreadsheet,
+  FileBarChart,
 } from "lucide-react";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
@@ -132,7 +136,11 @@ export default function StudioSidebar({
     { name: "Delivery specs", icon: Truck, href: "/studio/delivery-specs" },
     { name: "Live", icon: Radio, href: "/studio/live", perm: "live.manage" },
     { name: "Analytics", icon: BarChart2, href: "/studio/analytics", perm: "analytics.view" },
-    // { name: "Subtitles", icon: Subtitles, href: "/studio/subtitles" },
+    { name: "AI video", icon: Clapperboard, href: "/studio/ai-video", perm: "ai.video" },
+    { name: "Subtitles", icon: Subtitles, href: "/studio/subtitles", perm: "content.view" },
+    { name: "Artwork", icon: ImageIcon, href: "/studio/artwork", perm: "content.view" },
+    { name: "Bulk import", icon: FileSpreadsheet, href: "/studio/import", perm: "catalog.manage" },
+    { name: "Reports", icon: FileBarChart, href: "/studio/reports" },
     { name: "Content detection", icon: ShieldAlert, href: "/studio/copyright", perm: "detections.view" },
     { name: "Earn", icon: DollarSign, href: "/studio/monetization", perm: "earnings.view" },
     { name: "Customization", icon: Wand2, href: "/studio/editing", perm: "settings.manage" },

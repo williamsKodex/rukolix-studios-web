@@ -5,6 +5,8 @@ import { AlertTriangle, FileText, History, Info, ShieldCheck } from "lucide-reac
 import { cancelRightsRequest, downloadRightsDocument, getTitleRights } from "@/lib/api/studioRights";
 import { ContractForm, RequestForm } from "./RightsForms";
 import { MEDIA, RightsBadge, fmtDate, territoryText, windowText } from "./shared";
+import DocumentExtraction from "@/Components/studio/ai/DocumentExtraction";
+import { useAuth } from "@/context/AuthContext";
 
 const LEVEL = {
   danger: "border-red-500/30 bg-red-500/10 text-red-200",
@@ -13,6 +15,8 @@ const LEVEL = {
 };
 
 function Terms({ c, onError }) {
+  const { can } = useAuth();
+  const [reading, setReading] = useState(null);
   const rows = [
     ["Copyright owner", c.rights_owner || "—"],
     ["Rights holder", c.rights_holder || "—"],
@@ -36,10 +40,18 @@ function Terms({ c, onError }) {
       {c.documents.length > 0 && (
         <ul className="space-y-1">
           {c.documents.map((d) => (
-            <li key={d.id}>
-              <button type="button" className="flex items-center gap-2 text-xs text-zinc-300 hover:text-red-400" onClick={() => downloadRightsDocument(c.id, d).catch((e) => onError(e.message))}>
-                <FileText size={13} className="text-zinc-500" /> {d.name}
-              </button>
+            <li key={d.id} className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className="flex items-center gap-2 text-xs text-zinc-300 hover:text-red-400" onClick={() => downloadRightsDocument(c.id, d).catch((e) => onError(e.message))}>
+                  <FileText size={13} className="text-zinc-500" /> {d.name}
+                </button>
+                {can("ai.use") && (
+                  <button type="button" className="text-[11px] text-zinc-500 hover:text-zinc-300" onClick={() => setReading(reading === d.id ? null : d.id)}>
+                    {reading === d.id ? "Hide key terms" : "Key terms (AI)"}
+                  </button>
+                )}
+              </div>
+              {reading === d.id && <DocumentExtraction sourceType="rights_document" sourceId={c.id} documentId={String(d.id)} canReview={can("rights.manage")} />}
             </li>
           ))}
         </ul>

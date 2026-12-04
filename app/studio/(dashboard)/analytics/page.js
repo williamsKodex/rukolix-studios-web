@@ -8,6 +8,8 @@ import { getAnalyticsInsights, getAnalyticsOverview } from "@/lib/api/distributo
 import { TYPE_LABEL } from "@/Components/studio/library/status";
 import TitleAnalytics, { Headline, ViewerNote } from "@/Components/studio/analytics/TitleAnalytics";
 import { BarList, Card, DataTable, PeriodPicker, TrendChart } from "@/Components/studio/analytics/shared";
+import AnalyticsAssistant from "@/Components/studio/ai/AnalyticsAssistant";
+import { useAuth } from "@/context/AuthContext";
 
 /**
  * Studio analytics (Studios Phase 5): catalogue performance, or one title
@@ -59,6 +61,7 @@ const TITLE_COLUMNS = [
 ];
 
 function CatalogueAnalytics() {
+  const { can } = useAuth();
   const [period, setPeriod] = useState({ days: 28 });
   const [state, setState] = useState(null);
   const [insights, setInsights] = useState(null);
@@ -106,6 +109,8 @@ function CatalogueAnalytics() {
 
       {state?.error && <div className="rounded-xl border border-red-900/50 bg-red-950/30 px-4 py-3 text-sm text-red-400">{state.error}</div>}
       {!d && !state?.error && <div className="h-96 animate-pulse rounded-xl bg-[#181818]" />}
+
+      {can("ai.use") && <AnalyticsAssistant />}
 
       {insights?.length > 0 && (
         <Card title="Observations from the last 28 days" icon={Lightbulb}>

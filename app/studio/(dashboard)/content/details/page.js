@@ -54,6 +54,8 @@ import { TitleHistory, TitleOverview } from "@/Components/studio/library/TitlePa
 import RightsPanel from "@/Components/studio/rights/RightsPanel";
 import { DeliveryPanel } from "@/Components/studio/library/DeliveryPanels";
 import TitleAnalytics from "@/Components/studio/analytics/TitleAnalytics";
+import TitleAssistant from "@/Components/studio/ai/TitleAssistant";
+import { useAuth } from "@/context/AuthContext";
 
 const TABS = [
   { value: "overview", label: "Overview" },
@@ -62,6 +64,7 @@ const TABS = [
   { value: "analytics", label: "Analytics" },
   { value: "rights", label: "Rights" },
   { value: "history", label: "History" },
+  { value: "assistant", label: "AI assistant" },
 ];
 
 const API = {
@@ -160,6 +163,7 @@ function ContentDetails() {
   const [version, setVersion] = useState(0);
   const [options, setOptions] = useState(null);
   const bump = () => setVersion((v) => v + 1);
+  const { can } = useAuth();
 
   useEffect(() => {
     getLibraryOptions()
@@ -471,7 +475,7 @@ function ContentDetails() {
       )}
 
       <div className="flex gap-1 border-b border-[#272727]">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.value !== "assistant" || can("ai.use")).map((t) => (
           <button
             key={t.value}
             onClick={() => setTab(t.value)}
@@ -496,6 +500,20 @@ function ContentDetails() {
       )}
 
       {tab === "delivery" && <DeliveryPanel type={type} id={id} />}
+
+      {tab === "assistant" && can("ai.use") && (
+        <TitleAssistant
+          type={type}
+          id={id}
+          canEdit={can("content.edit_metadata")}
+          onApply={(s) => {
+            if (s.description !== undefined) setForm((f) => ({ ...f, description: s.description }));
+            if (s.genres) setGenres(s.genres.map((g) => ({ id: g.id, name: g.name })));
+            if (s.tags) setTags(s.tags.map((t) => ({ id: t.id, name: t.name })));
+            setTab("details");
+          }}
+        />
+      )}
 
       {tab === "analytics" && <TitleAnalytics type={type} id={id} />}
 
