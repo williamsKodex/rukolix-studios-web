@@ -53,11 +53,13 @@ import ProfessionalDetails from "@/Components/studio/library/ProfessionalDetails
 import { TitleHistory, TitleOverview } from "@/Components/studio/library/TitlePanels";
 import RightsPanel from "@/Components/studio/rights/RightsPanel";
 import { DeliveryPanel } from "@/Components/studio/library/DeliveryPanels";
+import TitleAnalytics from "@/Components/studio/analytics/TitleAnalytics";
 
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "details", label: "Details & files" },
   { value: "delivery", label: "Delivery" },
+  { value: "analytics", label: "Analytics" },
   { value: "rights", label: "Rights" },
   { value: "history", label: "History" },
 ];
@@ -494,6 +496,8 @@ function ContentDetails() {
       )}
 
       {tab === "delivery" && <DeliveryPanel type={type} id={id} />}
+
+      {tab === "analytics" && <TitleAnalytics type={type} id={id} />}
 
       {tab === "rights" && <RightsPanel type={type} id={id} />}
 
