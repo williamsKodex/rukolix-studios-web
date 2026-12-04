@@ -104,6 +104,16 @@ export default function UploadTray() {
                 </>
               )}
 
+              {job.duplicates?.length > 0 && job.status !== "canceled" && (
+                <p className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
+                  <AlertCircle size={13} className="shrink-0 mt-px" />
+                  <span>
+                    This file was already uploaded as the {job.duplicates[0].field} of “{job.duplicates[0].title}”
+                    {job.duplicates.length > 1 ? ` and ${job.duplicates.length - 1} other title(s)` : ""}. Check it’s the right file.
+                  </span>
+                </p>
+              )}
+
               {job.status === "processing" && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-500">
                   <Loader2 size={13} className="animate-spin" /> Processing on the server — this

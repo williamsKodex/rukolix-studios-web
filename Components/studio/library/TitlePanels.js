@@ -5,12 +5,13 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, CircleAlert, History, Link2, ListChecks, Loader2 } from "lucide-react";
 import { getTitleActivity, getTitleOverview } from "@/lib/api/studioLibrary";
 import { CompletenessBar, StatusBadge, formatDate, timeAgo } from "./status";
+import { ReadinessCard } from "./DeliveryPanels";
 
 /* -------------------------------------------------------------------- */
 /* Overview: what the status means, what's missing, URL imports           */
 /* -------------------------------------------------------------------- */
 
-export function TitleOverview({ type, id, version, onGoToDetails, onShowHistory }) {
+export function TitleOverview({ type, id, version, onGoToDetails, onShowHistory, onGoToTab }) {
   const [state, setState] = useState(null); // { key, data } | { key, error }
   const key = `${type}:${id}:${version}`;
 
@@ -63,6 +64,9 @@ export function TitleOverview({ type, id, version, onGoToDetails, onShowHistory 
             </p>
           )}
         </div>
+
+        {/* Studios Phase 4: delivery readiness */}
+        <ReadinessCard delivery={state.data.delivery} onGoToTab={onGoToTab} />
 
         {/* Completeness */}
         <div className="rounded-xl border border-[#272727] bg-[#181818] p-5">

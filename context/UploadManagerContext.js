@@ -101,7 +101,8 @@ export function UploadManagerProvider({ children }) {
           // filled in once the first attempt has one, and `completedParts`
           // accumulates as multipart parts land -- both let a retry
           // resume rather than restart from scratch (see runFileUpload).
-          retry: { kind: "file", contentType, contentId, field, file, title, session: null, provider: null, completedParts: [] },
+          retry: { kind: "file", contentType, contentId, field, file, title, session: null, provider: null, completedParts: [], uploadSessionId: null },
+          duplicates: [], // Studios Phase 4: earlier uploads of this same file
         },
       ]);
 
@@ -134,7 +135,7 @@ export function UploadManagerProvider({ children }) {
    *    byte 0 on a fresh instance either way -- see uploadMuxChunked's
    *    docblock in directUpload.js.
    */
-  function runFileUpload(jobId, { contentType, contentId, field, file, session, provider, completedParts }) {
+  function runFileUpload(jobId, { contentType, contentId, field, file, session, provider, completedParts, uploadSessionId }) {
     const handle = uploadContentAsset({
       contentType,
       contentId,
@@ -143,9 +144,16 @@ export function UploadManagerProvider({ children }) {
       existingSession: session,
       existingProvider: provider,
       completedParts,
+      uploadSessionId,
       onProgress: (percent) => patchJob(jobId, { percent }),
       onRetrying: (note) => patchJob(jobId, { note }),
-      onSession: (newSession, newProvider) => patchRetry(jobId, { session: newSession, provider: newProvider }),
+      onSession: (newSession, newProvider, newUploadSessionId) =>
+        patchRetry(jobId, { session: newSession, provider: newProvider, uploadSessionId: newUploadSessionId || null }),
+      onUploadInfo: ({ resumed, progress, duplicates }) =>
+        patchJob(jobId, {
+          duplicates: duplicates || [],
+          note: resumed ? `Continuing the earlier upload of this file from ${progress}%.` : null,
+        }),
       onPartCompleted: (partNumber, etag) =>
         patchRetry(jobId, (retry) => ({
           completedParts: [...(retry.completedParts || []).filter((p) => p.part_number !== partNumber), { part_number: partNumber, etag }],

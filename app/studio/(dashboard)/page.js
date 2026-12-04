@@ -46,7 +46,16 @@ export default function StudioDashboard() {
       // this account, which the Earn page explains.
       getRevenueSummary(period.revenue).catch(() => null),
     ])
-      .then(([summary, revenue]) => !cancelled && setState({ days, summary, revenue }))
+      .then(([summary, revenue]) => {
+        if (cancelled) return;
+        // An API older than this dashboard (e.g. NEXT_PUBLIC_API_URL pointing at a
+        // server without the Studios upgrade) returns a different shape.
+        if (!summary?.attention || !summary?.by_status) {
+          setState({ days, error: "The dashboard service is out of date. Please try again later." });
+          return;
+        }
+        setState({ days, summary, revenue });
+      })
       .catch((err) => !cancelled && setState({ days, error: err instanceof ApiError ? err.message : "Couldn't load your dashboard." }));
 
     return () => {

@@ -16,11 +16,18 @@ import {
   Loader2,
   MessageSquareWarning,
   Inbox,
+  FileText,
+  Gauge,
+  Send,
+  PlugZap,
 } from "lucide-react";
+import Link from "next/link";
 import {
   listContentDetections,
   getContentDetection,
   disputeContentDetection,
+  sendDetectionMessage,
+  getDetectionCoverage,
 } from "@/lib/api/distributorContentDetection";
 import { ApiError } from "@/lib/api/client";
 
@@ -49,7 +56,42 @@ const TABS = [
     emptyBody:
       "Nothing in your catalog's titles or descriptions discloses AI generation.",
   },
+  // Studios Phase 4: in-house checks
+  {
+    key: "metadata",
+    label: "Metadata",
+    icon: FileText,
+    emptyTitle: "No metadata problems",
+    emptyBody:
+      "No placeholder text, duplicated descriptions or titles, or age ratings that contradict the advisories.",
+  },
+  {
+    key: "technical",
+    label: "Technical",
+    icon: Gauge,
+    emptyTitle: "No technical problems",
+    emptyBody:
+      "No file has failed the delivery specs. See each title's Delivery tab for warnings.",
+  },
 ];
+
+const SEVERITY_STYLES = {
+  critical: "text-red-300 bg-red-950/70 border-red-700/50",
+  high: "text-red-400 bg-red-950/40 border-red-800/40",
+  medium: "text-amber-400 bg-amber-950/40 border-amber-800/40",
+  low: "text-zinc-400 bg-zinc-800/60 border-zinc-700/40",
+};
+
+function SeverityBadge({ severity }) {
+  if (!severity) return null;
+  return (
+    <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium border capitalize ${SEVERITY_STYLES[severity] || SEVERITY_STYLES.low}`}>
+      {severity}
+    </span>
+  );
+}
+
+const KIND_LABEL = { dispute: "Dispute", status_change: "Update", message: null };
 
 const STATUS_STYLES = {
   flagged: {
@@ -113,71 +155,86 @@ function StatusBadge({ status }) {
 
 export default function ContentDetection() {
   const [activeTab, setActiveTab] = useState("exclusive_leak");
-  const [detections, setDetections] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // { tab, data } | { tab, error } -- loading is derived from the tab key
+  const [list, setList] = useState(null);
   const [search, setSearch] = useState("");
 
   const [selectedId, setSelectedId] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detail, setDetail] = useState(null); // { id, data } | { id, error }
 
   const [disputeNote, setDisputeNote] = useState("");
   const [disputing, setDisputing] = useState(false);
   const [disputeError, setDisputeError] = useState(null);
 
+  // Studios Phase 4: case thread and detection coverage
+  const [detailVersion, setDetailVersion] = useState(0);
+  const [reply, setReply] = useState("");
+  const [replying, setReplying] = useState(false);
+  const [coverage, setCoverage] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getDetectionCoverage()
+      .then((res) => !cancelled && setCoverage(res?.data || []))
+      .catch(() => !cancelled && setCoverage([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const currentTab = TABS.find((t) => t.key === activeTab);
 
   useEffect(() => {
     let cancelled = false;
-
-    setLoading(true);
-    setError(null);
-
     listContentDetections({ type: activeTab })
-      .then((data) => {
-        if (!cancelled) setDetections(data?.data || []);
-      })
-      .catch(() => {
-        if (!cancelled)
-          setError("Couldn't load detections. Try again in a moment.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+      .then((data) => !cancelled && setList({ tab: activeTab, data: data?.data || [] }))
+      .catch(() => !cancelled && setList({ tab: activeTab, error: "Couldn't load detections. Try again in a moment." }));
     return () => {
       cancelled = true;
     };
   }, [activeTab]);
 
+  const loading = list?.tab !== activeTab;
+  const error = !loading ? list?.error || null : null;
+  const detections = useMemo(() => (!loading && list?.data) || [], [loading, list]);
+  const setDetections = (fn) => setList((prev) => (prev?.data ? { ...prev, data: fn(prev.data) } : prev));
+
   useEffect(() => {
-    if (selectedId == null) {
-      setSelected(null);
-      return;
-    }
-
+    if (selectedId == null) return undefined;
     let cancelled = false;
-    setLoadingDetail(true);
-    setDisputeNote("");
-    setDisputeError(null);
-
     getContentDetection(selectedId)
-      .then((data) => {
-        if (!cancelled) setSelected(data);
-      })
-      .catch(() => {
-        if (!cancelled)
-          setDisputeError("Couldn't load the full detail for this detection.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDetail(false);
-      });
-
+      .then((data) => !cancelled && setDetail({ id: selectedId, data }))
+      .catch(() => !cancelled && setDetail({ id: selectedId, error: "Couldn't load the full detail for this detection." }));
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [selectedId, detailVersion]);
+
+  const selected = detail?.id === selectedId ? detail.data || null : null;
+  const loadingDetail = selectedId != null && detail?.id !== selectedId;
+  const detailError = detail?.id === selectedId ? detail.error : null;
+
+  function openDetail(id) {
+    setDisputeNote("");
+    setReply("");
+    setDisputeError(null);
+    setSelectedId(id);
+  }
+
+  async function handleReply() {
+    if (!selected || !reply.trim()) return;
+    setReplying(true);
+    setDisputeError(null);
+    try {
+      await sendDetectionMessage(selected.id, reply.trim());
+      setReply("");
+      setDetailVersion((n) => n + 1);
+    } catch (err) {
+      setDisputeError(err instanceof ApiError ? err.message : "Couldn't send your message.");
+    } finally {
+      setReplying(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -203,7 +260,7 @@ export default function ContentDetection() {
         selected.id,
         disputeNote.trim(),
       );
-      setSelected(updated);
+      setDetailVersion((n) => n + 1); // reload with the thread
       setDetections((prev) =>
         prev.map((d) => (d.id === updated.id ? { ...d, disputed: true } : d)),
       );
@@ -227,35 +284,45 @@ export default function ContentDetection() {
         </p>
       </div>
 
-      {/* Banner */}
-      <div className="bg-[#181818] border border-[#272727] rounded-xl p-5 flex items-start justify-between gap-4">
+      {/* What runs: connected checks, and those with no vendor yet */}
+      <div className="bg-[#181818] border border-[#272727] rounded-xl p-5">
         <div className="flex items-start gap-4">
           <div className="p-3 bg-red-950/60 border border-red-800/40 rounded-xl text-red-500 shrink-0">
             <ShieldAlert size={24} />
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-200">
-              Detection is running in the background
-            </h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-zinc-200">What is checked</h2>
             <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
-              Exclusive titles are checked for leaks elsewhere on the web, new
-              uploads are checked against the rest of the catalog for copyright
-              conflicts, and titles/descriptions are scanned for AI-generation
-              disclosures. A result marked &quot;Not checked yet&quot; means
-              that check isn&apos;t active rather than that your content is
-              clear.
+              Checks run in the background when you add or change a title. A check that is not connected has not looked at
+              your content — it does not mean your content is clear.
             </p>
+            {coverage === null ? (
+              <div className="mt-3 h-10 animate-pulse rounded-lg bg-[#121212]" />
+            ) : (
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {coverage.map((c) => (
+                  <li key={c.key} className="rounded-lg border border-[#272727] bg-[#121212] p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-200">{c.label}</span>
+                      {c.state === "connected" ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-400"><ShieldCheck size={12} /> On</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-zinc-500"><PlugZap size={12} /> Not connected</span>
+                      )}
+                    </div>
+                    {c.note && <p className="mt-1 text-[11px] text-zinc-500">{c.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 font-medium bg-emerald-950/60 border border-emerald-800/40 px-3 py-1 rounded-full shrink-0">
-          <ShieldCheck size={14} /> Active
-        </span>
       </div>
 
       {/* Tabs & Search */}
       <div className="bg-[#181818] border border-[#272727] rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-4 border-b border-[#272727] bg-[#121212]">
-          <div className="flex gap-6 text-sm font-medium">
+          <div className="flex gap-6 text-sm font-medium overflow-x-auto">
             {TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -313,6 +380,7 @@ export default function ContentDetection() {
                 <tr>
                   <th className="py-3.5 px-4">Content</th>
                   <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4">Severity</th>
                   <th className="py-3.5 px-4">Confidence</th>
                   <th className="py-3.5 px-4">Detected by</th>
                   <th className="py-3.5 px-4">Source</th>
@@ -339,6 +407,9 @@ export default function ContentDetection() {
                           <MessageSquareWarning size={11} /> Disputed
                         </div>
                       )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <SeverityBadge severity={item.severity} />
                     </td>
                     <td className="py-3.5 px-4 text-zinc-300">
                       {item.confidence}%
@@ -370,7 +441,7 @@ export default function ContentDetection() {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <button
-                        onClick={() => setSelectedId(item.id)}
+                        onClick={() => openDetail(item.id)}
                         className="text-xs font-medium text-zinc-300 hover:text-white bg-[#272727] hover:bg-[#383838] px-3 py-1.5 rounded-full border border-zinc-700 transition-colors"
                       >
                         View
@@ -415,11 +486,23 @@ export default function ContentDetection() {
                   </div>
                   <div className="text-xs text-zinc-500">
                     {selected.content?.type}
+                    {selected.content?.library_type && (
+                      <>
+                        {" · "}
+                        <Link
+                          href={`/studio/content/details?type=${selected.content.library_type}&id=${selected.content.id}&tab=${selected.type === "technical" ? "delivery" : "details"}`}
+                          className="text-red-400 hover:text-red-300"
+                        >
+                          Open title
+                        </Link>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={selected.status} />
+                  <SeverityBadge severity={selected.severity} />
                   <span className="text-xs text-zinc-400">
                     {selected.confidence}% confidence
                   </span>
@@ -478,6 +561,56 @@ export default function ContentDetection() {
                   </div>
                 )}
 
+                {selected.messages?.length > 0 && (
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-400 mb-2">Case history</div>
+                    <ol className="space-y-2">
+                      {selected.messages.map((m) => (
+                        <li
+                          key={m.id}
+                          className={`rounded-lg border p-2.5 text-xs ${
+                            m.author_type === "partner"
+                              ? "border-zinc-700 bg-[#1f1f1f] ml-6"
+                              : m.kind === "status_change"
+                                ? "border-transparent bg-transparent px-0 py-1"
+                                : "border-[#272727] bg-[#121212] mr-6"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                            <span>
+                              {m.author_type === "partner" ? "You" : m.author_name || "Rukolix"}
+                              {KIND_LABEL[m.kind] ? ` · ${KIND_LABEL[m.kind]}` : ""}
+                            </span>
+                            <span>{m.at ? new Date(m.at).toLocaleString() : ""}</span>
+                          </div>
+                          <p className={`mt-1 whitespace-pre-line ${m.kind === "status_change" ? "text-zinc-400" : "text-zinc-200"}`}>{m.body}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {selected.is_open && (
+                  <div className="border-t border-[#272727] pt-4">
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">Message Rukolix</label>
+                    <textarea
+                      value={reply}
+                      onChange={(e) => setReply(e.target.value)}
+                      placeholder="Ask a question or explain what you've changed..."
+                      rows={2}
+                      maxLength={2000}
+                      className="w-full bg-[#121212] border border-[#272727] focus:border-zinc-500 rounded-lg p-2.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none resize-none"
+                    />
+                    <button
+                      onClick={handleReply}
+                      disabled={replying || !reply.trim()}
+                      className="mt-2 inline-flex items-center gap-2 bg-[#272727] hover:bg-[#383838] disabled:opacity-50 text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-700"
+                    >
+                      {replying ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Send
+                    </button>
+                  </div>
+                )}
+
                 {selected.disputed ? (
                   <div className="bg-amber-950/40 border border-amber-800/40 rounded-lg p-3 text-xs text-amber-300">
                     <div className="font-medium mb-1">
@@ -525,7 +658,7 @@ export default function ContentDetection() {
               </div>
             ) : (
               <p className="text-xs text-zinc-500">
-                Couldn&apos;t load this detection.
+                {detailError || "Couldn't load this detection."}
               </p>
             )}
           </div>

@@ -52,10 +52,12 @@ import { StatusBadge, TYPE_LABEL } from "@/Components/studio/library/status";
 import ProfessionalDetails from "@/Components/studio/library/ProfessionalDetails";
 import { TitleHistory, TitleOverview } from "@/Components/studio/library/TitlePanels";
 import RightsPanel from "@/Components/studio/rights/RightsPanel";
+import { DeliveryPanel } from "@/Components/studio/library/DeliveryPanels";
 
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "details", label: "Details & files" },
+  { value: "delivery", label: "Delivery" },
   { value: "rights", label: "Rights" },
   { value: "history", label: "History" },
 ];
@@ -487,8 +489,11 @@ function ContentDetails() {
           version={version}
           onGoToDetails={() => setTab("details")}
           onShowHistory={() => setTab("history")}
+          onGoToTab={(t) => setTab(t)}
         />
       )}
+
+      {tab === "delivery" && <DeliveryPanel type={type} id={id} />}
 
       {tab === "rights" && <RightsPanel type={type} id={id} />}
 

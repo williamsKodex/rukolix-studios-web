@@ -104,6 +104,7 @@ import {
   CircleQuestionMark,
   Radio,
   FileCheck2,
+  Truck,
 } from "lucide-react";
 import Image from "next/image";
 
@@ -119,6 +120,7 @@ export default function StudioSidebar({
     { name: "Dashboard", icon: LayoutDashboard, href: "/studio" },
     { name: "Content", icon: PlaySquare, href: "/studio/content" },
     { name: "Rights", icon: FileCheck2, href: "/studio/rights" },
+    { name: "Delivery specs", icon: Truck, href: "/studio/delivery-specs" },
     { name: "Live", icon: Radio, href: "/studio/live" },
     { name: "Analytics", icon: BarChart2, href: "/studio/analytics" },
     // { name: "Subtitles", icon: Subtitles, href: "/studio/subtitles" },

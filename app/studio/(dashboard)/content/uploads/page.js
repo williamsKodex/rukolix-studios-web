@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Link2, Loader2, Upload, XCircle } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Link2, Loader2, PauseCircle, Upload, XCircle } from "lucide-react";
 import { getUploadHistory } from "@/lib/api/studioLibrary";
 import { TYPE_LABEL, formatDate } from "@/Components/studio/library/status";
 
@@ -11,13 +11,19 @@ const STATUS = {
   ready: { label: "Done", icon: CheckCircle2, cls: "text-emerald-400" },
   pending: { label: "Processing", icon: Loader2, cls: "text-amber-300", spin: true },
   failed: { label: "Failed", icon: XCircle, cls: "text-red-400" },
+  // Studios Phase 4: browser uploads recorded on the server
+  uploading: { label: "Uploading", icon: Loader2, cls: "text-amber-300", spin: true },
+  paused: { label: "Paused", icon: PauseCircle, cls: "text-amber-300" },
+  interrupted: { label: "Interrupted", icon: PauseCircle, cls: "text-amber-300" },
+  cancelled: { label: "Cancelled", icon: Ban, cls: "text-zinc-400" },
 };
 
 /**
  * Upload history across the catalogue: files added or replaced on titles
  * (from the title history) and imports from a link (tracked by the
- * upload service). Uploads still in progress in this browser are in the
- * upload tray.
+ * upload service), plus browser uploads that failed, were cancelled or
+ * were interrupted (Studios Phase 4). Uploads still running in this
+ * browser are in the upload tray.
  */
 export default function UploadHistoryPage() {
   const [state, setState] = useState(null);
@@ -82,7 +88,12 @@ export default function UploadHistoryPage() {
                         {r.kind === "url_import" ? <Link2 size={13} className="text-zinc-500" /> : <Upload size={13} className="text-zinc-500" />}
                         {r.summary}
                       </span>
-                      {r.message && <p className="mt-1 text-xs text-red-300/80">{r.message}</p>}
+                      {r.message && (
+                        <p className={`mt-1 text-xs ${r.resumable ? "text-amber-300/90" : "text-red-300/80"}`}>{r.message}</p>
+                      )}
+                      {r.kind === "browser_upload" && r.progress > 0 && r.status !== "done" && (
+                        <p className="mt-0.5 text-[11px] text-zinc-500">Reached {r.progress}%</p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`flex items-center gap-1.5 text-xs font-medium ${s.cls}`}>
