@@ -105,8 +105,14 @@ import {
   Radio,
   FileCheck2,
   Truck,
+  Users,
+  LifeBuoy,
+  FolderLock,
+  Bell,
+  ShieldCheck,
 } from "lucide-react";
 import Image from "next/image";
+import { useAuth } from "@/context/AuthContext";
 
 export default function StudioSidebar({
   isOpen,
@@ -115,20 +121,28 @@ export default function StudioSidebar({
   Distributor,
 }) {
   const pathname = usePathname();
+  const { can, access } = useAuth();
 
+  // `perm`: the permission a team member needs to see the item (Studios
+  // Phase 7). The owner sees everything; the backend enforces it anyway.
   const navItems = [
     { name: "Dashboard", icon: LayoutDashboard, href: "/studio" },
-    { name: "Content", icon: PlaySquare, href: "/studio/content" },
-    { name: "Rights", icon: FileCheck2, href: "/studio/rights" },
+    { name: "Content", icon: PlaySquare, href: "/studio/content", perm: "content.view" },
+    { name: "Rights", icon: FileCheck2, href: "/studio/rights", perm: "rights.view" },
     { name: "Delivery specs", icon: Truck, href: "/studio/delivery-specs" },
-    { name: "Live", icon: Radio, href: "/studio/live" },
-    { name: "Analytics", icon: BarChart2, href: "/studio/analytics" },
+    { name: "Live", icon: Radio, href: "/studio/live", perm: "live.manage" },
+    { name: "Analytics", icon: BarChart2, href: "/studio/analytics", perm: "analytics.view" },
     // { name: "Subtitles", icon: Subtitles, href: "/studio/subtitles" },
-    { name: "Content detection", icon: ShieldAlert, href: "/studio/copyright" },
-    { name: "Earn", icon: DollarSign, href: "/studio/monetization" },
-    { name: "Customization", icon: Wand2, href: "/studio/editing" },
+    { name: "Content detection", icon: ShieldAlert, href: "/studio/copyright", perm: "detections.view" },
+    { name: "Earn", icon: DollarSign, href: "/studio/monetization", perm: "earnings.view" },
+    { name: "Customization", icon: Wand2, href: "/studio/editing", perm: "settings.manage" },
+    { name: "Team", icon: Users, href: "/studio/team", perm: "team.view" },
+    { name: "Documents", icon: FolderLock, href: "/studio/documents", perm: "documents.view" },
+    { name: "Support", icon: LifeBuoy, href: "/studio/support", perm: "support.view" },
+    { name: "Notifications", icon: Bell, href: "/studio/notifications" },
+    { name: "Security & audit", icon: ShieldCheck, href: "/studio/security" },
     // { name: "Audio library", icon: Music, href: "/studio/audio" },
-  ];
+  ].filter((item) => !item.perm || can(item.perm));
 
   return (
     <>
@@ -161,6 +175,11 @@ export default function StudioSidebar({
             <span className="text-sm font-semibold text-zinc-200">
               {Distributor?.company_name}
             </span>
+            {access?.member && (
+              <span className="mt-1 text-xs text-zinc-500">
+                {access.member.name || access.member.email} · {access.member.role_label}
+              </span>
+            )}
           </div>
         )}
 

@@ -24,6 +24,7 @@ import VerificationHub from "@/Components/studio/onboarding/VerificationHub";
 import { StatusBadge, TYPE_LABEL, formatDate, timeAgo } from "@/Components/studio/library/status";
 import { useCurrency } from "@/context/CurrencyContext";
 import { ApiError } from "@/lib/api/client";
+import { useAuth } from "@/context/AuthContext";
 
 const PERIODS = [
   { days: 7, label: "7 days", revenue: "7d" },
@@ -32,7 +33,46 @@ const PERIODS = [
   { days: 365, label: "12 months", revenue: "1y" },
 ];
 
+/*
+ * Studios Phase 7: a team member without access to the catalogue gets a
+ * short landing page with the areas they can open, instead of a dashboard
+ * built from data they aren't allowed to see.
+ */
 export default function StudioDashboard() {
+  const { can, access } = useAuth();
+  if (can("content.view")) return <CatalogueDashboard />;
+
+  const areas = [
+    { perm: "analytics.view", href: "/studio/analytics", label: "Analytics" },
+    { perm: "earnings.view", href: "/studio/monetization", label: "Earn" },
+    { perm: "rights.view", href: "/studio/rights", label: "Rights" },
+    { perm: "live.manage", href: "/studio/live", label: "Live" },
+    { perm: "documents.view", href: "/studio/documents", label: "Documents" },
+    { perm: "support.view", href: "/studio/support", label: "Support" },
+    { perm: "team.view", href: "/studio/team", label: "Team" },
+    { perm: null, href: "/studio/notifications", label: "Notifications" },
+  ].filter((a) => !a.perm || can(a.perm));
+
+  return (
+    <div className="mx-auto max-w-[900px] space-y-6 text-zinc-100">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Welcome{access?.member?.name ? `, ${access.member.name}` : ""}</h1>
+        <p className="mt-1 text-xs text-zinc-400">
+          You&apos;re signed in to {access?.account?.name} as {access?.member?.role_label}. These are the areas you can use.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {areas.map((a) => (
+          <Link key={a.href} href={a.href} className="rounded-xl border border-[#272727] bg-[#181818] px-5 py-4 text-sm font-medium hover:bg-[#1f1f1f]">
+            {a.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CatalogueDashboard() {
   const [days, setDays] = useState(28);
   const [state, setState] = useState(null); // { days, summary?, revenue?, error? }
 

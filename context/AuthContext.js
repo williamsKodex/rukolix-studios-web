@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as distributorAuth from "@/lib/api/distributorAuth";
 import { getToken, setToken, clearToken } from "@/lib/auth/token";
@@ -41,10 +41,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (credentials) => {
-    const { distributor: account, token } = await distributorAuth.login(credentials);
+    const { distributor: account, token, studio_access } = await distributorAuth.login(credentials);
     setToken(token);
-    setDistributor(account);
-    return account;
+    const withAccess = { ...account, studio_access };
+    setDistributor(withAccess);
+    return withAccess;
   }, []);
 
   const register = useCallback(async (payload) => {
@@ -66,8 +67,32 @@ export function AuthProvider({ children }) {
     router.push("/studio/login");
   }, [router]);
 
+  // Studios Phase 7: a token from an invitation link (team member) signs straight in.
+  const signInWithToken = useCallback(({ distributor: account, token, studio_access }) => {
+    setToken(token);
+    setDistributor({ ...account, studio_access });
+  }, []);
+
+  // Who is signed in and what they may do. The owner may do everything;
+  // an older API without studio_access is treated as the owner.
+  const access = distributor?.studio_access || null;
+  const can = useCallback(
+    (permission) => {
+      if (!access || access.is_owner) return true;
+      if (permission === "owner") return false;
+      return access.permissions.includes(permission);
+    },
+    [access]
+  );
+  const isOwner = !access || access.is_owner;
+
+  const value = useMemo(
+    () => ({ distributor, loading, login, register, logout, signInWithToken, access, can, isOwner }),
+    [distributor, loading, login, register, logout, signInWithToken, access, can, isOwner]
+  );
+
   return (
-    <AuthContext.Provider value={{ distributor, loading, login, register, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
