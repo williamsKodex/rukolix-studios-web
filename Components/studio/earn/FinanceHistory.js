@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { History } from "lucide-react";
 import { getFinanceActivity } from "@/lib/api/distributorFinance";
-import { Card, fmtMoney } from "@/Components/studio/analytics/shared";
+import { Card, useMoney } from "@/Components/studio/analytics/shared";
 import TransactionHistoryPanel from "@/Components/studio/Wallet/TransactionHistoryPanel";
 
 /* Studios Phase 6, spec §11.4: account change history and financial audit records. */
 
 export default function FinanceHistory({ currency }) {
+  const money = useMoney();
   const [page, setPage] = useState(1);
   const [state, setState] = useState({ page: 0 });
 
@@ -51,7 +52,7 @@ export default function FinanceHistory({ currency }) {
                     {r.details && <span className="block text-[11px] text-zinc-500">{r.details}</span>}
                   </td>
                   <td className="px-2 py-2 text-zinc-400">{r.by}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-zinc-300">{r.amount ? fmtMoney(r.amount, currency) : "—"}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-zinc-300">{r.amount ? money(r.amount, currency) : "—"}</td>
                 </tr>
               ))}
             </tbody>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { X, Wallet, CheckCircle2, XCircle } from "lucide-react";
 import { initiateDeposit, getDepositStatus } from "@/lib/api/distributorWallet";
 import { ApiError } from "@/lib/api/client";
+import { useCurrency } from "@/context/CurrencyContext";
 
 const GATEWAY = "flutterwave";
 const POLL_INTERVAL_MS = 3000;
@@ -15,6 +16,13 @@ export default function DepositModal({ onClose, onDone }) {
   const [submitting, setSubmitting] = useState(false);
   const [reference, setReference] = useState(null);
   const [status, setStatus] = useState(null); // 'pending' | 'successful' | 'failed'
+  const [quote, setQuote] = useState(null);
+  // Studios Phase 9: pay in the chosen currency when the gateway can charge
+  // it; otherwise in the wallet's currency (NGN). The wallet is credited in NGN.
+  const { currency, currencyCode, baseCurrencyCode, currencies, chargeCurrencies, formatIn } = useCurrency();
+  const canCharge = (chargeCurrencies[GATEWAY] || []).includes(currencyCode);
+  const payCode = canCharge ? currencyCode : baseCurrencyCode;
+  const payCurrency = canCharge ? currency : currencies.find((c) => c.code === baseCurrencyCode);
   const pollCountRef = useRef(0);
   const pollTimerRef = useRef(null);
 
@@ -55,8 +63,9 @@ export default function DepositModal({ onClose, onDone }) {
 
     setSubmitting(true);
     try {
-      const deposit = await initiateDeposit(numericAmount.toFixed(2), GATEWAY);
+      const deposit = await initiateDeposit(numericAmount.toFixed(2), GATEWAY, payCode);
       setReference(deposit.reference);
+      setQuote(deposit);
       window.open(deposit.authorization_url, "_blank", "noopener,noreferrer");
       pollStatus(deposit.reference);
     } catch (err) {
@@ -147,16 +156,21 @@ export default function DepositModal({ onClose, onDone }) {
             <p className="text-sm text-zinc-300 mb-1">
               Complete payment in the new tab.
             </p>
+            {quote?.charge_currency && quote.charge_currency !== quote.credit_currency && (
+              <p className="text-xs text-zinc-400 mb-1">
+                You pay {quote.charge_currency} {quote.charge_amount}; your wallet gets {quote.credit_currency} {quote.credit_amount}.
+              </p>
+            )}
             <p className="text-xs text-zinc-500">Waiting for confirmation…</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs text-zinc-400 mb-1.5">
-                Amount
+                Amount ({payCode})
               </label>
               <div className="flex items-center bg-[#121212] border border-[#272727] focus-within:border-red-600 rounded-lg px-3">
-                <span className="text-zinc-400 text-sm mr-1.5">₦</span>
+                <span className="text-zinc-400 text-sm mr-1.5">{payCurrency?.symbol ?? "₦"}</span>
                 <input
                   inputMode="decimal"
                   value={amount}
@@ -168,6 +182,17 @@ export default function DepositModal({ onClose, onDone }) {
                 />
               </div>
             </div>
+
+            {payCode !== baseCurrencyCode && parseFloat(amount) > 0 && parseFloat(payCurrency?.rate) > 0 && (
+              <p className="text-[11px] text-zinc-500">
+                About {formatIn(parseFloat(amount) / parseFloat(payCurrency.rate), currencies.find((c) => c.code === baseCurrencyCode))} goes into your wallet, which is kept in {baseCurrencyCode}. The exact amount is fixed when you continue.
+              </p>
+            )}
+            {!canCharge && currencyCode !== baseCurrencyCode && (
+              <p className="text-[11px] text-zinc-500">
+                Payments can&apos;t be taken in {currencyCode} yet, so this top-up is paid in {baseCurrencyCode}.
+              </p>
+            )}
 
             {error && (
               <p className="text-xs text-red-500 bg-red-950/30 border border-red-900/50 rounded-lg px-3 py-2">

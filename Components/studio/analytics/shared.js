@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { useCurrencyOptional } from "@/context/CurrencyContext";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -28,7 +29,16 @@ export function fmtMoney(n, currency) {
   const v = Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return currency ? `${currency} ${v}` : v;
 }
-export function fmtValue(v, format, currency) {
+/**
+ * Studios Phase 9: money in the partner's chosen currency. Returns
+ * (amount, sourceCurrency) => string; amounts from the API are in NGN.
+ */
+export function useMoney() {
+  const ctx = useCurrencyOptional();
+  const formatFrom = ctx?.formatFrom;
+  return useCallback((n, currency) => (n === null || n === undefined ? "—" : formatFrom ? formatFrom(n, currency) : fmtMoney(n, currency)), [formatFrom]);
+}
+export function fmtValue(v, format, currency, money = fmtMoney) {
   switch (format) {
     case "int":
       return fmtInt(v);
@@ -39,7 +49,7 @@ export function fmtValue(v, format, currency) {
     case "duration":
       return fmtDuration(v);
     case "money":
-      return fmtMoney(v, currency);
+      return money(v, currency);
     default:
       return v ?? "—";
   }
@@ -120,7 +130,8 @@ export function StatTile({ label, value, prev, display, hint, invert = false }) 
 
 /** One series over time: a 2px line with a light fill, one axis, hover tooltip. */
 export function TrendChart({ data, dataKey, xKey = "date", label, format = "int", currency, height = 220 }) {
-  const fmt = (v) => fmtValue(v, format, currency);
+  const money = useMoney();
+  const fmt = (v) => fmtValue(v, format, currency, money);
   const xFmt = (d) => {
     if (!d) return "";
     if (/^\d{4}-\d{2}$/.test(d)) return new Date(`${d}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
@@ -194,6 +205,7 @@ export function Card({ title, icon: Icon, action, children, className = "" }) {
 
 /** A simple table from API column definitions. */
 export function DataTable({ columns, rows, currency, rowHref }) {
+  const money = useMoney();
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
@@ -210,7 +222,7 @@ export function DataTable({ columns, rows, currency, rowHref }) {
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-[#222] last:border-0 hover:bg-[#1f1f1f]">
               {columns.map((c, i) => {
-                const text = fmtValue(r[c.key], c.format, currency);
+                const text = fmtValue(r[c.key], c.format, currency, money);
                 const href = i === 0 && rowHref ? rowHref(r) : null;
                 return (
                   <td key={c.key} className={`px-3 py-2 ${c.format === "text" ? "text-zinc-200" : "text-right tabular-nums text-zinc-300"}`}>

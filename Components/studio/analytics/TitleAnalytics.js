@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { Globe2, Info, ListOrdered, MonitorSmartphone, TrendingUp, Wallet } from "lucide-react";
 import { getTitleReport } from "@/lib/api/distributorAnalytics";
-import { BarList, Card, DataTable, PeriodPicker, StatTile, TrendChart, fmtDuration, fmtInt, fmtMoney, fmtPct } from "./shared";
+import { BarList, Card, DataTable, PeriodPicker, StatTile, TrendChart, fmtDuration, fmtInt, fmtPct, useMoney } from "./shared";
 
 /** Analytics for one title (Studios Phase 5, spec §8.2–8.3). */
 export default function TitleAnalytics({ type, id }) {
+  const money = useMoney();
   const [period, setPeriod] = useState({ days: 28 });
   const [state, setState] = useState(null); // { key, data } | { key, error }
   const key = JSON.stringify([type, id, period]);
@@ -56,8 +57,8 @@ export default function TitleAnalytics({ type, id }) {
             </Card>
             <Card title="Earning" icon={Wallet}>
               <dl className="space-y-2 text-xs">
-                <Row k="In this period" v={fmtMoney(d.totals.revenue, d.currency)} />
-                <Row k="All time" v={fmtMoney(d.lifetime_revenue, d.currency)} />
+                <Row k="In this period" v={money(d.totals.revenue, d.currency)} />
+                <Row k="All time" v={money(d.lifetime_revenue, d.currency)} />
                 <Row k="Rights" v={d.monetization ? `${d.monetization.media_rights.map((m) => m.toUpperCase()).join(", ") || "—"} · ${d.monetization.contract}` : "No approved rights"} />
                 {d.monetization?.ends_at && <Row k="Licence ends" v={d.monetization.ends_at} />}
                 <Row k="Rating" v={d.rating.average ? `${d.rating.average} / 5 (${fmtInt(d.rating.count)})` : "No ratings"} />
@@ -76,6 +77,7 @@ export default function TitleAnalytics({ type, id }) {
 }
 
 export function Headline({ totals, previous, currency, isReel = false }) {
+  const money = useMoney();
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
       <StatTile label="Views" value={totals.views} prev={previous?.views} display={fmtInt(totals.views)} />
@@ -85,7 +87,7 @@ export function Headline({ totals, previous, currency, isReel = false }) {
       <StatTile label="Completion" value={totals.completion_rate} prev={previous?.completion_rate} display={fmtPct(totals.completion_rate)} />
       <StatTile label="Repeat views" value={totals.repeat_views} prev={previous?.repeat_views} display={fmtInt(totals.repeat_views)} />
       <StatTile label="Downloads" value={totals.downloads} prev={previous?.downloads} display={fmtInt(totals.downloads)} />
-      <StatTile label="Revenue" value={totals.revenue} prev={previous?.revenue} display={fmtMoney(totals.revenue, currency)} />
+      <StatTile label="Revenue" value={totals.revenue} prev={previous?.revenue} display={money(totals.revenue, currency)} />
     </div>
   );
 }

@@ -12,7 +12,7 @@ import {
   saveReport,
 } from "@/lib/api/distributorAnalytics";
 import { TYPE_LABEL } from "@/Components/studio/library/status";
-import { Card, DataTable, TrendChart, fmtDuration, fmtInt, fmtMoney, fmtPct } from "@/Components/studio/analytics/shared";
+import { Card, DataTable, TrendChart, fmtDuration, fmtInt, fmtPct, useMoney } from "@/Components/studio/analytics/shared";
 
 /* Studios Phase 5: the advanced report builder (spec §8.4). */
 
@@ -414,6 +414,7 @@ function Field({ label, children }) {
 }
 
 function ReportResult({ d, busyExport, onExport, exportError }) {
+  const money = useMoney();
   const t = d.totals;
   const c = d.compare_totals;
   const timeChart = ["day", "month"].includes(d.group_by);
@@ -423,7 +424,7 @@ function ReportResult({ d, busyExport, onExport, exportError }) {
     ["Watch time", fmtDuration(t.watch_seconds), c && fmtDuration(c.watch_seconds)],
     ["Completion", fmtPct(t.completion_rate), c && fmtPct(c.completion_rate)],
     ["Downloads", fmtInt(t.downloads), c && fmtInt(c.downloads)],
-    ["Revenue", t.revenue === null ? "Not split by viewer" : fmtMoney(t.revenue, d.currency), c && (c.revenue === null ? "—" : fmtMoney(c.revenue, d.currency))],
+    ["Revenue", t.revenue === null ? "Not split by viewer" : money(t.revenue, d.currency), c && (c.revenue === null ? "—" : money(c.revenue, d.currency))],
   ];
 
   return (

@@ -17,7 +17,7 @@ import { PageHeader, Card, ErrorBox, Notice, Empty, Button, Field, inputClass, B
 
 /*
  * AI video workspace (Studios Phase 8): text-to-video and image-to-video with
- * Kling or Google Veo, a shared gallery, and "send to Rukolix" as a draft
+ * Kling, Google, Seedance, Wan and other models, a shared gallery, and "send to Rukolix" as a draft
  * reel that the partner submits for review like any other title. Videos cost
  * credits per second (by model and quality); credits are bought with the
  * Studio wallet.
@@ -40,6 +40,37 @@ function creditCost(model, duration, quality) {
   const byQuality = quality ? c.by_quality?.[quality] : undefined;
   const rate = byQuality ?? c.per_second ?? 1;
   return Math.ceil(duration * rate);
+}
+
+/** The nearest length a model supports (the backend adapts compared models the same way). */
+function nearest(value, list) {
+  return [...list].sort((a, b) => Math.abs(a - value) - Math.abs(b - value) || a - b)[0];
+}
+
+/** "45s", "1 min", "1 min 30s": a video length for the Length picker. */
+function lengthLabel(seconds) {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return s ? `${m} min ${s}s` : `${m} min`;
+}
+
+/** The clips a long video is made of: the same rule as the backend (LongAiVideo::split). */
+function splitClips(total, durations) {
+  const best = { 0: [] };
+  for (let t = 1; t <= total; t++) {
+    for (const d of durations) {
+      if (d <= t && best[t - d] && (!best[t] || best[t - d].length + 1 < best[t].length)) best[t] = [...best[t - d], d];
+    }
+  }
+  return (best[total] || []).sort((a, b) => b - a);
+}
+
+/** Lengths a model offers here: longer ones need fal.ai (taking frames and joining clips). */
+function modelLengths(model, longAvailable) {
+  if (!model) return [];
+  const all = model.lengths || model.durations;
+  return longAvailable ? all : all.filter((d) => model.durations.includes(d));
 }
 
 function rateLabel(model) {
@@ -91,6 +122,8 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
   const [tips, setTips] = useState([]);
   const [error, setError] = useState(null);
   const [presetId, setPresetId] = useState(null);
+  // Studios Phase 9: extra models to make the same video with ("provider|model").
+  const [compare, setCompare] = useState([]);
 
   // "Reuse settings" from the gallery fills the form (adjusting state while rendering, not in an effect).
   if (preset && preset.id !== presetId) {
@@ -116,11 +149,26 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
   const pick = (value, list) => (list?.includes(value) ? value : list?.[0] ?? "");
   const mode = pick(form.mode, model?.modes);
   const aspect = pick(form.aspect_ratio, model?.aspect_ratios);
-  const duration = pick(Number(form.duration) || "", model?.durations);
+  const lengths = modelLengths(model, options.long_available);
+  const duration = pick(Number(form.duration) || "", lengths);
+  const clips = model && duration && !model.durations.includes(duration) ? splitClips(duration, model.durations) : [];
   const resolution = pick(form.resolution, model?.resolutions);
   const quality = pick(form.quality, model?.qualities);
   const available = options.usage.available;
-  const cost = creditCost(model, duration, quality);
+  const maxCompare = options.limits.max_compare || 1;
+  // Every other ready model that can do this mode, for "compare models".
+  const compareChoices = providers
+    .filter((p) => p.configured)
+    .flatMap((p) => p.models.filter((m) => m.modes.includes(mode) && !(p.key === provider?.key && m.key === model?.key)).map((m) => ({ id: `${p.key}|${m.key}`, provider: p, model: m })));
+  const extras = compareChoices.filter((c) => compare.includes(c.id));
+  const extraCost = extras.reduce((sum, c) => {
+    const ls = modelLengths(c.model, options.long_available);
+    const d = ls.includes(duration) ? duration : nearest(Number(duration) || ls[0], ls);
+    const q = c.model.qualities.includes(quality) ? quality : c.model.qualities[0];
+    return sum + creditCost(c.model, d, q);
+  }, 0);
+  const cost = creditCost(model, duration, quality) + extraCost;
+  const toggleCompare = (id) => setCompare((list) => (list.includes(id) ? list.filter((x) => x !== id) : list.length < maxCompare - 1 ? [...list, id] : list));
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
@@ -151,9 +199,14 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
     const values = { provider: form.provider, model: model.key, mode, prompt: form.prompt, negative_prompt: form.negative_prompt, style: form.style, aspect_ratio: aspect, duration, resolution, quality, seed: form.seed };
     Object.entries(values).forEach(([k, v]) => v !== "" && v !== null && v !== undefined && fd.append(k, v));
     if (mode === "image" && image) fd.append("image", image);
+    extras.forEach((c, i) => {
+      fd.append(`also[${i}][provider]`, c.provider.key);
+      fd.append(`also[${i}][model]`, c.model.key);
+    });
     try {
       await createAiVideo(fd);
       setTips([]);
+      setCompare([]);
       onCreated();
     } catch (err) {
       setError(errorMessage(err, "Couldn't start the video."));
@@ -166,13 +219,13 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
   return (
     <Card className="p-5">
       <form onSubmit={submit} className="space-y-5">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {providers.map((p) => (
             <button
               type="button"
               key={p.key}
               onClick={() => setForm((f) => ({ ...f, provider: p.key, model: p.models[0]?.key || "" }))}
-              className={`flex-1 rounded-lg border px-3 py-2 text-left text-sm ${form.provider === p.key ? "border-red-600 bg-red-600/10" : "border-[#303030] hover:border-zinc-500"}`}
+              className={`min-w-[9rem] flex-1 rounded-lg border px-3 py-2 text-left text-sm ${form.provider === p.key ? "border-red-600 bg-red-600/10" : "border-[#303030] hover:border-zinc-500"}`}
             >
               <div className="font-semibold">{p.label}</div>
               <div className="text-[11px] text-zinc-500">{p.configured ? `${p.models.length} model${p.models.length > 1 ? "s" : ""}` : "Not set up yet"}</div>
@@ -191,6 +244,30 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
             ))}
           </select>
         </Field>
+
+        {maxCompare > 1 && compareChoices.length > 0 && (
+          <details className="rounded-lg border border-[#303030] px-3 py-2" open={compare.length > 0}>
+            <summary className="cursor-pointer text-xs font-medium text-zinc-400">
+              Compare models{extras.length > 0 ? ` · ${extras.length + 1} videos` : ""}: make the same video with up to {maxCompare - 1} more
+            </summary>
+            <p className="mt-2 text-[11px] text-zinc-500">Each model makes its own video and is charged separately. A model that doesn&apos;t support a setting uses the nearest one it does.</p>
+            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              {compareChoices.map((c) => {
+                const on = compare.includes(c.id);
+                const full = !on && compare.length >= maxCompare - 1;
+                return (
+                  <label key={c.id} className={`flex items-center gap-2 rounded-md px-2 py-1 text-xs ${full ? "opacity-40" : "hover:bg-white/5"}`}>
+                    <input type="checkbox" checked={on} disabled={full} onChange={() => toggleCompare(c.id)} className="accent-red-600" />
+                    <span className="text-zinc-200">{c.model.label}</span>
+                    <span className="text-zinc-500">
+                      · {c.provider.label} · {rateLabel(c.model)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </details>
+        )}
 
         <Choice
           options={model.modes}
@@ -283,7 +360,14 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
           )}
           <div className="space-y-1.5">
             <span className="text-xs font-medium text-zinc-400">Length</span>
-            <Choice options={model.durations} value={duration} onChange={set("duration")} render={(o) => `${o}s`} />
+            <Choice options={lengths} value={duration} onChange={set("duration")} render={lengthLabel} />
+            {clips.length > 1 ? (
+              <p className="text-[11px] text-zinc-500">
+                {model.label} makes up to {model.max_clip || Math.max(...model.durations)}s at a time, so this is made as {clips.length} clips ({clips.map((c) => `${c}s`).join(" + ")}), each continuing from the last frame of the one before, then joined into one video. Sent to Rukolix, each clip becomes a part in the reel&apos;s collection. It takes longer, and if a clip fails you keep the parts already made and get the rest of the credits back.
+              </p>
+            ) : (
+              !options.long_available && <p className="text-[11px] text-zinc-500">Longer videos (up to 2 minutes) are not set up on Rukolix yet.</p>
+            )}
           </div>
           {model.resolutions.length > 0 && (
             <div className="space-y-1.5">
@@ -305,9 +389,13 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
         </button>
         {advanced && (
           <div className="space-y-3">
-            <Field label="Negative prompt" hint="Things to keep out of the video.">
-              <textarea rows={2} maxLength={options.limits.negative_max} className={inputClass} placeholder="blurry, text, watermark, extra fingers" value={form.negative_prompt} onChange={(e) => set("negative_prompt")(e.target.value)} />
-            </Field>
+            {model.negative !== false ? (
+              <Field label="Negative prompt" hint="Things to keep out of the video.">
+                <textarea rows={2} maxLength={options.limits.negative_max} className={inputClass} placeholder="blurry, text, watermark, extra fingers" value={form.negative_prompt} onChange={(e) => set("negative_prompt")(e.target.value)} />
+              </Field>
+            ) : (
+              <p className="text-[11px] text-zinc-500">This model has no negative prompt: say what you want in the prompt instead.</p>
+            )}
             {model.seed && (
               <Field label="Seed (optional)" hint="Use the same seed and prompt to get a similar result again.">
                 <input type="number" min={0} className={inputClass} value={form.seed} onChange={(e) => set("seed")(e.target.value)} />
@@ -328,12 +416,12 @@ function CreatePanel({ options, preset, onCreated, onBuy }) {
               </>
             ) : (
               <>
-                Costs {cost} credits · {available} available
+                Costs {cost} credits{extras.length > 0 ? ` for ${extras.length + 1} videos` : ""} · {available} available
               </>
             )}
           </span>
           <Button type="submit" disabled={busy || !provider.configured || cost > available} className="flex items-center gap-2">
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Generate
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {extras.length > 0 ? `Generate ${extras.length + 1}` : "Generate"}
           </Button>
         </div>
       </form>
@@ -362,7 +450,8 @@ function PublishForm({ video, onDone, onCancel }) {
   return (
     <form onSubmit={submit} className="space-y-3 border-t border-[#272727] pt-4">
       <p className="text-xs text-zinc-400">
-        This creates a <strong>draft reel</strong> marked as AI-generated. Check its details, add a poster, then submit it for review as usual.
+        This creates a <strong>draft reel</strong> marked as AI-generated
+        {video.long ? `, with each of its ${video.clips.filter((c) => c.status === "done").length} clips as a part in the reel's collection (Part 1, Part 2…)` : ""}. Check its details, add a poster, then submit it for review as usual.
       </p>
       <Field label="Title">
         <input required maxLength={191} className={inputClass} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
@@ -407,7 +496,8 @@ function Viewer({ video, canPublish, onClose, onChanged, onReuse }) {
             <div className="flex items-center gap-2">
               <Badge tone={STATUS[video.status]?.tone}>{STATUS[video.status]?.label || video.status}</Badge>
               <span className="text-xs text-zinc-500">
-                {video.provider_label} · {video.model_label} · {video.params?.duration}s · {video.params?.aspect_ratio || "from image"}
+                {video.provider_label} · {video.model_label} · {lengthLabel(video.seconds || video.params?.duration)} · {video.params?.aspect_ratio || "from image"}
+                {video.long && video.status === "processing" && video.provider_status ? ` · ${video.provider_status}` : ""}
               </span>
             </div>
           </div>
@@ -415,10 +505,32 @@ function Viewer({ video, canPublish, onClose, onChanged, onReuse }) {
             <X size={18} />
           </button>
         </div>
-        {video.video_url ? (
-          <video src={video.video_url} controls autoPlay loop className="max-h-[60vh] w-full rounded-xl bg-black" />
+        {video.video_url || video.clips?.[0]?.video_url ? (
+          <video src={video.video_url || video.clips[0].video_url} controls autoPlay loop className="max-h-[60vh] w-full rounded-xl bg-black" />
         ) : (
           <div className="flex h-48 items-center justify-center rounded-xl bg-black text-sm text-zinc-500">{video.error || "Not ready yet."}</div>
+        )}
+        {video.long && (
+          <div className="mt-3 space-y-1.5">
+            <p className="text-xs font-medium text-zinc-400">
+              {video.clips.length} clips{video.joined ? ", joined into the video above" : ""}
+              {video.chain === "prompt" ? " · this model can't start from a frame, so each clip follows the prompt" : ""}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {video.clips.map((c) =>
+                c.download_url ? (
+                  <a key={c.number} href={c.download_url} className="rounded-lg border border-[#303030] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-500">
+                    Part {c.number} · {c.seconds}s <Download size={11} className="inline" />
+                  </a>
+                ) : (
+                  <span key={c.number} className="rounded-lg border border-[#272727] px-2.5 py-1 text-[11px] text-zinc-600">
+                    Part {c.number} · {c.status === "skipped" ? "not made" : c.status === "processing" ? "making…" : "waiting"}
+                  </span>
+                ),
+              )}
+            </div>
+            {video.status === "succeeded" && video.error && <p className="text-[11px] text-amber-400">{video.error}</p>}
+          </div>
         )}
         <p className="mt-3 whitespace-pre-wrap text-sm text-zinc-300">{video.params?.user_prompt || video.prompt}</p>
         {video.negative_prompt && <p className="mt-1 text-xs text-zinc-500">Avoid: {video.negative_prompt}</p>}
@@ -481,14 +593,16 @@ function Tile({ video, onOpen, onFavorite }) {
   return (
     <div className="group overflow-hidden rounded-xl border border-[#272727] bg-[#181818]">
       <button onClick={() => onOpen(video)} className={`relative block w-full bg-black ${shape} max-h-80`}>
-        {video.video_url ? (
-          <video src={video.video_url} muted loop playsInline preload="metadata" className="h-full w-full object-cover" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
+        {video.video_url || video.clips?.[0]?.video_url ? (
+          <video src={video.video_url || video.clips[0].video_url} muted loop playsInline preload="metadata" className="h-full w-full object-cover" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-zinc-500">
             {active ? <Loader2 className="animate-spin text-red-500" size={22} /> : <AlertTriangle className="text-red-400" size={20} />}
             {active ? STATUS[video.status].label + "…" : "Failed"}
+            {active && video.long && video.provider_status && <span className="text-[10px] text-zinc-600">{video.provider_status}</span>}
           </div>
         )}
+        {video.long && <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-zinc-200">{video.clips.length} clips</span>}
         {video.reel_id && <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">On Rukolix</span>}
       </button>
       <div className="flex items-start gap-2 p-3">
@@ -499,7 +613,7 @@ function Tile({ video, onOpen, onFavorite }) {
       </div>
       <div className="flex items-center justify-between px-3 pb-3 text-[11px] text-zinc-500">
         <span>
-          {video.provider_label} · {video.params?.duration}s
+          {video.provider_label} · {lengthLabel(video.seconds || video.params?.duration || 0)}
         </span>
         <span>{formatDateTime(video.created_at)}</span>
       </div>
@@ -559,7 +673,7 @@ export default function AiVideoPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-6 text-zinc-100">
-      <PageHeader title="AI video" subtitle="Create short videos with Kling or Google Veo, then send them to Rukolix as draft reels">
+      <PageHeader title="AI video" subtitle="Create short videos with Kling, Google, Seedance, Wan and more, then send them to Rukolix as draft reels">
         {usage && (
           <button
             type="button"
@@ -577,6 +691,9 @@ export default function AiVideoPage() {
             <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-medium text-white">Buy credits</span>
           </button>
         )}
+        <a href="/studio/ai-video/script" className="flex items-center gap-2 rounded-xl border border-[#272727] bg-[#181818] px-3 py-2 text-sm font-medium text-zinc-200 hover:border-zinc-500">
+          <Film size={16} className="text-red-500" /> Script to video
+        </a>
       </PageHeader>
 
       <ErrorBox>{opts.error}</ErrorBox>
@@ -597,7 +714,7 @@ export default function AiVideoPage() {
             !opts.error && <Card className="h-96 animate-pulse" />
           )}
           <p className="px-1 text-[11px] leading-relaxed text-zinc-500">
-            Videos are made by Kling or Google Veo and may take a few minutes. Don&apos;t use real people&apos;s likeness or copyrighted characters without permission. Everything sent to Rukolix is reviewed before it is published.
+            Videos are made by the provider you choose and may take a few minutes. Don&apos;t use real people&apos;s likeness or copyrighted characters without permission. Everything sent to Rukolix is reviewed before it is published.
           </p>
         </div>
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, Loader2 } from "lucide-react";
 import { getStatement, exportStatement } from "@/lib/api/distributorFinance";
-import { Card, DataTable, fmtMoney } from "@/Components/studio/analytics/shared";
+import { Card, DataTable, useMoney } from "@/Components/studio/analytics/shared";
 
 /* Studios Phase 6, spec §11.2 and §11.3: statements from the ledger, by month, quarter, year or custom dates. */
 
@@ -152,6 +152,7 @@ export default function Statements() {
 }
 
 function StatementView({ s }) {
+  const money = useMoney();
   const cur = s.currency;
   const x = s.summary;
   const rows = s.rows.map((r, i) => ({ ...r, key: r.reference || r.title_key || `${r.rate_source}-${i}`, date: r.date ? r.date.slice(0, 10) : r.date }));
@@ -181,7 +182,7 @@ function StatementView({ s }) {
         {summary.map(([label, v]) => (
           <div key={label} className="rounded-xl border border-[#272727] bg-[#181818] p-3.5">
             <p className="text-[11px] text-zinc-500">{label}</p>
-            <p className="mt-0.5 text-base font-semibold text-zinc-100">{fmtMoney(v, cur)}</p>
+            <p className="mt-0.5 text-base font-semibold text-zinc-100">{money(v, cur)}</p>
           </div>
         ))}
       </div>

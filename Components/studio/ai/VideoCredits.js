@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { X, Coins, Loader2, CheckCircle2, Wallet, KeyRound } from "lucide-react";
 import { getAiVideoCredits, buyAiVideoCredits } from "@/lib/api/studioTools";
 import DepositModal from "@/Components/studio/Wallet/DepositModal";
+import { useMoney } from "@/Components/studio/analytics/shared";
 import SetPinModal from "@/Components/studio/Wallet/SetPinModal";
 import { ErrorBox, Button, Badge, Pager, Tabs, inputClass, formatDateTime, errorMessage } from "@/Components/studio/operations/ui";
 
@@ -13,14 +14,6 @@ import { ErrorBox, Button, Badge, Pager, Tabs, inputClass, formatDateTime, error
  * wallet and needs the wallet PIN); team members see the balance and history.
  */
 
-const money = (amount, currency) => {
-  const n = Number(amount);
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(n);
-  } catch {
-    return `${n.toFixed(2)} ${currency}`;
-  }
-};
 
 const newRequestId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(36).slice(2)}`);
 
@@ -31,6 +24,7 @@ function fieldErrors(err, fallback) {
 }
 
 function BuyPanel({ data, onBought, onReload }) {
+  const money = useMoney();
   const [pkg, setPkg] = useState(data.packages[0]?.key || "");
   const [payFrom, setPayFrom] = useState("deposit");
   const [pin, setPin] = useState("");
@@ -170,6 +164,7 @@ function BuyPanel({ data, onBought, onReload }) {
 }
 
 function History({ items, meta, onPage }) {
+  const money = useMoney();
   if (!items.length) return <p className="text-sm text-zinc-500">No credit activity yet.</p>;
   return (
     <div className="space-y-3">

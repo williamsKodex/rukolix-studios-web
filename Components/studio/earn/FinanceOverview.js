@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { Info, Clock, CheckCircle2, Wallet, Hourglass, Scale } from "lucide-react";
-import { Card, TrendChart, fmtMoney } from "@/Components/studio/analytics/shared";
+import { Card, TrendChart, useMoney } from "@/Components/studio/analytics/shared";
 
 /* Studios Phase 6, spec §11.1: the financial dashboard. Every figure comes from the ledger. */
 
 const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
 export default function FinanceOverview({ data, topEarners }) {
+  const money = useMoney();
   const cur = data.currency;
-  const m = (v) => fmtMoney(v, cur);
+  const m = (v) => money(v, cur);
 
   const states = [
     {

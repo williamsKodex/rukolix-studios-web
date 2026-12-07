@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowDownCircle, Building2, CheckCircle2, Circle, FileDown, KeySquare, Loader2, ShieldCheck } from "lucide-react";
 import { getPayoutInfo, getPayoutHistory, downloadReceipt } from "@/lib/api/distributorFinance";
 import { setDefaultBankAccount } from "@/lib/api/distributorWallet";
-import { Card, fmtMoney } from "@/Components/studio/analytics/shared";
+import { Card, useMoney } from "@/Components/studio/analytics/shared";
 import WithdrawModal from "@/Components/studio/Wallet/WithdrawModal";
 import AddBankAccountModal from "@/Components/studio/Wallet/AddBankAccountModal";
 import SetPinModal from "@/Components/studio/Wallet/SetPinModal";
@@ -20,6 +20,7 @@ const STATUS_STYLE = {
 };
 
 export default function Payouts({ availableBalance, nextReleaseAt, onMoneyMoved }) {
+  const money = useMoney();
   const [version, setVersion] = useState(0);
   const [info, setInfo] = useState({ v: -1 });
   const [history, setHistory] = useState({ v: -1, page: 1 });
@@ -113,19 +114,19 @@ export default function Payouts({ availableBalance, nextReleaseAt, onMoneyMoved 
             <dl className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <dt className="text-[11px] text-zinc-500">You can withdraw up to</dt>
-                <dd className="text-base font-semibold text-zinc-100">{fmtMoney(p.limits.maximum, cur)}</dd>
+                <dd className="text-base font-semibold text-zinc-100">{money(p.limits.maximum, cur)}</dd>
               </div>
               <div>
                 <dt className="text-[11px] text-zinc-500">Minimum withdrawal</dt>
-                <dd className="text-base font-semibold text-zinc-100">{fmtMoney(p.limits.minimum, cur)}</dd>
+                <dd className="text-base font-semibold text-zinc-100">{money(p.limits.minimum, cur)}</dd>
               </div>
               <div>
                 <dt className="text-[11px] text-zinc-500">Fee per withdrawal</dt>
-                <dd className="text-base font-semibold text-zinc-100">{fmtMoney(p.limits.fee, cur)}</dd>
+                <dd className="text-base font-semibold text-zinc-100">{money(p.limits.fee, cur)}</dd>
               </div>
               <div>
                 <dt className="text-[11px] text-zinc-500">On hold</dt>
-                <dd className="text-base font-semibold text-zinc-100">{fmtMoney(p.limits.held, cur)}</dd>
+                <dd className="text-base font-semibold text-zinc-100">{money(p.limits.held, cur)}</dd>
               </div>
             </dl>
             <p className="mt-3 text-[11px] text-zinc-500">
@@ -185,11 +186,11 @@ export default function Payouts({ availableBalance, nextReleaseAt, onMoneyMoved 
               <li key={w.reference} className="flex flex-wrap items-start justify-between gap-3 py-3 text-xs">
                 <div className="min-w-0 space-y-0.5">
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-zinc-100">{fmtMoney(w.amount, cur)}</span>
+                    <span className="text-sm font-semibold text-zinc-100">{money(w.amount, cur)}</span>
                     <span className={`rounded-full border px-2 py-px text-[10px] capitalize ${STATUS_STYLE[w.status] || STATUS_STYLE.pending}`}>{w.status}</span>
                   </p>
                   <p className="text-zinc-500">
-                    {new Date(w.date).toLocaleString()} · {w.account || "Account removed"} · fee {fmtMoney(w.fee, cur)} · {fmtMoney(w.amount_payable, cur)} to bank
+                    {new Date(w.date).toLocaleString()} · {w.account || "Account removed"} · fee {money(w.fee, cur)} · {money(w.amount_payable, cur)} to bank
                   </p>
                   <p className="text-zinc-400">{w.status_text}</p>
                   {w.failure && (
