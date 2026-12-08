@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -452,6 +452,7 @@ function EmptyRow({ text }) {
 }
 
 function RecordingBadge({ stream }) {
+  const [open, setOpen] = useState(false);
   if (!stream.record_enabled) return null;
   const map = {
     ready: ["Replay ready", "text-emerald-300 bg-emerald-500/10"],
@@ -461,16 +462,77 @@ function RecordingBadge({ stream }) {
   };
   const [label, cls] = map[stream.recording_status] || ["No recording", "text-zinc-400 bg-white/[0.05]"];
   const badge = (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${cls}`}>
+    <span
+      title={stream.recording_status === "failed" ? stream.recording_error || undefined : undefined}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${cls}`}
+    >
       <Disc size={11} /> {label}
     </span>
   );
-  return stream.recording_status === "ready" && stream.recording_url ? (
-    <a href={stream.recording_url} target="_blank" rel="noreferrer" className="hover:opacity-80">
-      {badge}
-    </a>
-  ) : (
-    badge
+  if (stream.recording_status === "ready" && stream.recording_url) {
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)} className="hover:opacity-80">
+          {badge}
+        </button>
+        {open && <ReplayModal stream={stream} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+  if (stream.recording_status === "failed" && stream.recording_error) {
+    return (
+      <span className="inline-flex flex-col items-start gap-1">
+        {badge}
+        <span className="max-w-xs text-[11px] text-red-300/80">{stream.recording_error}</span>
+      </span>
+    );
+  }
+  return badge;
+}
+
+// Replays are Bunny Stream HLS links -- most desktop browsers need hls.js.
+function ReplayModal({ stream, onClose }) {
+  const videoRef = useRef(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    const url = stream.recording_url;
+    if (!video || !url) return;
+    let hls;
+    const isHls = /\.m3u8(\?|$)/i.test(url);
+    if (isHls && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      import("hls.js").then(({ default: Hls }) => {
+        if (!Hls.isSupported()) return setError("This browser can't play the replay.");
+        hls = new Hls();
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) setError("The replay couldn't be loaded.");
+        });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      });
+    } else {
+      video.src = url;
+    }
+    return () => {
+      if (hls) hls.destroy();
+    };
+  }, [stream.recording_url]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
+      <div className="w-full max-w-3xl rounded-2xl bg-zinc-950 p-3" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="truncate text-sm text-white">{stream.title}</p>
+          <button type="button" onClick={onClose} className="text-sm text-zinc-400 hover:text-white">
+            Close
+          </button>
+        </div>
+        {error ? (
+          <p className="py-10 text-center text-sm text-red-300">{error}</p>
+        ) : (
+          <video ref={videoRef} controls autoPlay playsInline className="aspect-video w-full rounded-xl bg-black" />
+        )}
+      </div>
+    </div>
   );
 }
 

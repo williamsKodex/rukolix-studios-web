@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Sparkles, Wand2, Image as ImageIcon, Type, Download, Star, Trash2, RotateCcw, Send, X, Loader2, Film, AlertTriangle, Coins } from "lucide-react";
+import { Sparkles, Wand2, Image as ImageIcon, Type, Download, Star, Trash2, RotateCcw, Send, X, Loader2, Film, AlertTriangle, Coins, ArrowUp, ArrowDown, Layers, Check } from "lucide-react";
 import {
   getAiVideoOptions,
   getAiVideos,
@@ -10,7 +10,9 @@ import {
   favoriteAiVideo,
   deleteAiVideo,
   publishAiVideo,
+  collectAiVideos,
 } from "@/lib/api/studioTools";
+import { MATURITY_RATINGS } from "@/lib/constants/contentOptions";
 import { useAuth } from "@/context/AuthContext";
 import VideoCreditsModal from "@/Components/studio/ai/VideoCredits";
 import { PageHeader, Card, ErrorBox, Notice, Empty, Button, Field, inputClass, Badge, Pager, formatDateTime, formatBytes, errorMessage } from "@/Components/studio/operations/ui";
@@ -586,13 +588,22 @@ function Viewer({ video, canPublish, onClose, onChanged, onReuse }) {
   );
 }
 
-function Tile({ video, onOpen, onFavorite }) {
+/** Can this video go into a reel collection? Finished, with one playable file. */
+const collectable = (v) => v.status === "succeeded" && !!v.video_url;
+
+function Tile({ video, onOpen, onFavorite, picking, pickedAt }) {
   const active = ["queued", "processing", "downloading"].includes(video.status);
+  const pickable = picking && collectable(video);
   const shape = video.params?.aspect_ratio === "9:16" ? "aspect-[9/16]" : video.params?.aspect_ratio === "1:1" ? "aspect-square" : "aspect-video";
 
   return (
-    <div className="group overflow-hidden rounded-xl border border-[#272727] bg-[#181818]">
-      <button onClick={() => onOpen(video)} className={`relative block w-full bg-black ${shape} max-h-80`}>
+    <div className={`group overflow-hidden rounded-xl border bg-[#181818] ${pickedAt ? "border-red-600" : "border-[#272727]"} ${picking && !pickable ? "opacity-40" : ""}`}>
+      <button onClick={() => (picking ? pickable && onOpen(video) : onOpen(video))} disabled={picking && !pickable} className={`relative block w-full bg-black ${shape} max-h-80`}>
+        {picking && pickable && (
+          <span className={`absolute bottom-2 left-2 z-10 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-bold ${pickedAt ? "bg-red-600 text-white" : "border border-white/60 bg-black/60 text-transparent"}`}>
+            {pickedAt || <Check size={12} />}
+          </span>
+        )}
         {video.video_url || video.clips?.[0]?.video_url ? (
           <video src={video.video_url || video.clips[0].video_url} muted loop playsInline preload="metadata" className="h-full w-full object-cover" onMouseEnter={(e) => e.currentTarget.play().catch(() => {})} onMouseLeave={(e) => e.currentTarget.pause()} />
         ) : (
@@ -621,6 +632,95 @@ function Tile({ video, onOpen, onFavorite }) {
   );
 }
 
+/**
+ * Organise videos picked from the gallery into a reel collection: a draft
+ * reel whose collection holds them as Part 1, Part 2… in the order shown --
+ * the same shape as a reel uploaded with its collection. The partner adds a
+ * poster and submits it for review as usual.
+ */
+function CollectionForm({ videos, onMove, onRemove, onDone, onCancel }) {
+  const [form, setForm] = useState({ title: "", description: "", maturity_rating: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { ...form, generation_ids: videos.map((v) => v.id) };
+      if (!body.maturity_rating) delete body.maturity_rating;
+      onDone(await collectAiVideos(body));
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't create the reel collection."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onCancel}>
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-[#272727] bg-[#141414] p-5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold">New reel collection</h3>
+          <button type="button" onClick={onCancel} aria-label="Close" className="text-zinc-500 hover:text-zinc-200">
+            <X size={18} />
+          </button>
+        </div>
+        <p className="text-xs text-zinc-400">
+          This creates a <strong>draft reel</strong> marked as AI-generated, with these videos as Part 1, Part 2… in its collection. The first one is also the reel&apos;s own video. Check its details, add a poster, then submit it for review.
+        </p>
+        <ol className="space-y-1.5">
+          {videos.map((v, i) => (
+            <li key={v.id} className="flex items-center gap-2 rounded-lg border border-[#272727] bg-[#181818] p-2">
+              <span className="w-14 shrink-0 text-xs font-semibold text-zinc-300">Part {i + 1}</span>
+              <span className="flex-1 truncate text-xs text-zinc-400">{v.params?.user_prompt || v.prompt}</span>
+              <span className="text-[11px] text-zinc-500">{lengthLabel(v.seconds || v.params?.duration || 0)}</span>
+              <button type="button" disabled={i === 0} onClick={() => onMove(i, -1)} aria-label="Move up" className="text-zinc-500 hover:text-zinc-200 disabled:opacity-30">
+                <ArrowUp size={14} />
+              </button>
+              <button type="button" disabled={i === videos.length - 1} onClick={() => onMove(i, 1)} aria-label="Move down" className="text-zinc-500 hover:text-zinc-200 disabled:opacity-30">
+                <ArrowDown size={14} />
+              </button>
+              <button type="button" onClick={() => onRemove(v)} aria-label="Remove" className="text-zinc-500 hover:text-red-400">
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <Field label="Title">
+          <input required maxLength={191} className={inputClass} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        </Field>
+        <Field label="Description (optional)">
+          <textarea rows={3} maxLength={5000} className={inputClass} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <Field label="Maturity rating (optional)">
+          <select className={inputClass} value={form.maturity_rating} onChange={(e) => setForm({ ...form, maturity_rating: e.target.value })}>
+            <option value="">Set it later</option>
+            {MATURITY_RATINGS.map((g) => (
+              <optgroup key={g.group} label={g.group}>
+                {g.options.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Field>
+        <ErrorBox>{error}</ErrorBox>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy || !videos.length || !form.title.trim()} className="flex items-center gap-2">
+            <Layers size={14} /> Create reel collection
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function AiVideoPage() {
   const { can } = useAuth();
   const [filter, setFilter] = useState("");
@@ -632,7 +732,24 @@ export default function AiVideoPage() {
   const [open, setOpen] = useState(null);
   const [preset, setPreset] = useState(null);
   const [buying, setBuying] = useState(false);
+  // Picking videos for a reel collection: the picked videos, in order.
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState([]);
+  const [collecting, setCollecting] = useState(false);
+  const [collectNotice, setCollectNotice] = useState(null);
   const key = `${filter}:${page}:${version}:${tick}`;
+  const togglePick = (v) => setPicked((list) => (list.some((x) => x.id === v.id) ? list.filter((x) => x.id !== v.id) : [...list, v]));
+  const movePick = (i, d) =>
+    setPicked((list) => {
+      const next = [...list];
+      [next[i], next[i + d]] = [next[i + d], next[i]];
+      return next;
+    });
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked([]);
+    setCollecting(false);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -738,19 +855,66 @@ export default function AiVideoPage() {
                 {label}
               </button>
             ))}
+            {opts.d?.can_publish && can("content.upload") && !picking && (
+              <button onClick={() => { setPicking(true); setCollectNotice(null); }} className="ml-auto flex items-center gap-1.5 rounded-full bg-[#272727] px-3 py-1 text-xs text-zinc-200 hover:bg-[#383838]">
+                <Layers size={13} /> Make a reel collection
+              </button>
+            )}
           </div>
+          {picking && (
+            <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-red-900/60 bg-[#1a1111] px-4 py-2.5 text-xs">
+              <span className="flex-1 text-zinc-300">
+                {picked.length ? `${picked.length} selected — they'll be Part 1, 2… in the order you pick them.` : "Pick finished videos in the order they should play."}
+              </span>
+              <Button variant="ghost" onClick={stopPicking}>
+                Cancel
+              </Button>
+              <Button disabled={!picked.length} className="flex items-center gap-1.5" onClick={() => setCollecting(true)}>
+                <Layers size={13} /> Next
+              </Button>
+            </div>
+          )}
+          <Notice>{collectNotice}</Notice>
           <ErrorBox>{list.error}</ErrorBox>
           {list.items && list.items.length === 0 && <Empty>No videos yet. Describe your first shot on the left.</Empty>}
           {list.items && list.items.length > 0 && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {list.items.map((v) => (
-                <Tile key={v.id} video={v} onOpen={setOpen} onFavorite={favorite} />
+                <Tile
+                  key={v.id}
+                  video={v}
+                  onOpen={picking ? togglePick : setOpen}
+                  onFavorite={favorite}
+                  picking={picking}
+                  pickedAt={picking ? picked.findIndex((x) => x.id === v.id) + 1 : 0}
+                />
               ))}
             </div>
           )}
           <Pager meta={list.meta} onPage={setPage} />
         </div>
       </div>
+
+      {collecting && (
+        <CollectionForm
+          videos={picked}
+          onMove={movePick}
+          onRemove={(v) => setPicked((list) => list.filter((x) => x.id !== v.id))}
+          onCancel={() => setCollecting(false)}
+          onDone={(res) => {
+            stopPicking();
+            setVersion((n) => n + 1);
+            setCollectNotice(
+              <span>
+                {res.warning || "Draft reel collection created. The videos are being processed."}{" "}
+                <a className="underline" href={`/studio/content/details?type=reel&id=${res.reel.id}`}>
+                  Open it to add a poster and submit it
+                </a>
+              </span>
+            );
+          }}
+        />
+      )}
 
       {buying && <VideoCreditsModal onClose={() => setBuying(false)} onChanged={() => setVersion((n) => n + 1)} />}
 

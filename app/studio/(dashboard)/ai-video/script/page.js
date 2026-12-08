@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowLeft, Clapperboard, FileText, Loader2, Plus, RotateCcw, Send, Square, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowLeft, Clapperboard, Copy, FileText, Loader2, Play, Plus, RotateCcw, Send, Square, Trash2, Upload } from "lucide-react";
 import {
   getAiVideoOptions,
   getScriptProjects,
@@ -13,6 +13,8 @@ import {
   cancelScriptProject,
   publishScriptProject,
   deleteScriptProject,
+  resumeScriptProject,
+  duplicateScriptProject,
 } from "@/lib/api/studioTools";
 import { useAuth } from "@/context/AuthContext";
 import { PageHeader, Card, ErrorBox, Notice, Empty, Button, Field, inputClass, Badge, formatDateTime, errorMessage } from "@/Components/studio/operations/ui";
@@ -453,8 +455,31 @@ function Progress({ project, canPublish, onChanged }) {
         </Button>
       )}
 
+      {project.resume?.can && (
+        <Card className="space-y-3 border-amber-900/50 p-4">
+          <p className="text-xs text-zinc-300">
+            {project.kind === "episodes"
+              ? `${project.resume.episodes.length === 1 ? "Episode" : "Episodes"} ${project.resume.episodes.join(", ")} didn't finish.`
+              : "This video didn't finish."}{" "}
+            Continue makes only the missing scenes and keeps every clip already made.{" "}
+            {project.resume.credits > 0 ? `It uses ${project.resume.credits} credits.` : "The clips only need joining again, so it uses no credits."}
+          </p>
+          <Button
+            disabled={busy}
+            className="flex items-center gap-2"
+            onClick={() =>
+              window.confirm(project.resume.credits > 0 ? `Continue this project for ${project.resume.credits} credits?` : "Continue this project?") &&
+              act(() => resumeScriptProject(project.id))
+            }
+          >
+            <Play size={14} /> Continue project
+          </Button>
+        </Card>
+      )}
+
       {!running && made > 0 && !project.reel_id && canPublish && (
         <Card className="space-y-3 p-4">
+          {project.resume?.can && <p className="text-xs font-medium text-zinc-300">Or send it as it is</p>}
           <p className="text-xs text-zinc-400">
             {project.kind === "episodes"
               ? `This creates a draft reel marked as AI-generated, with the ${made} finished episodes as Episode 1, 2… in its collection.`
@@ -472,6 +497,9 @@ function Progress({ project, canPublish, onChanged }) {
           </Button>
         </Card>
       )}
+      {project.reel_id && project.complete && (
+        <p className="text-xs text-emerald-300/90">Every {project.kind === "episodes" ? "episode" : "scene"} finished, so a draft reel collection was created for you. Check its details, add a poster, then submit it for review.</p>
+      )}
       {project.reel_id && (
         <a href={`/studio/content/details?type=reel&id=${project.reel_id}`} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/60 px-4 py-1.5 text-sm text-emerald-300">
           Open the draft reel
@@ -481,7 +509,7 @@ function Progress({ project, canPublish, onChanged }) {
   );
 }
 
-function ProjectView({ id, options, canPublish, onBack, onListChanged }) {
+function ProjectView({ id, options, canPublish, onBack, onListChanged, onOpen }) {
   const [state, setState] = useState({ id: null });
   const [tick, setTick] = useState(0);
   const [error, setError] = useState(null);
@@ -538,6 +566,26 @@ function ProjectView({ id, options, canPublish, onBack, onListChanged }) {
           </div>
           <h2 className="mt-1 text-lg font-semibold">{project.title || "Untitled project"}</h2>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {project.episode_count > 0 && project.status !== "planning" && (
+          <Button
+            variant="secondary"
+            className="flex items-center gap-1.5"
+            onClick={async () => {
+              if (!window.confirm("Reuse this project? A new copy with the same script, look, cast and scenes opens for you to edit and generate. Nothing is charged until you generate it.")) return;
+              setError(null);
+              try {
+                const res = await duplicateScriptProject(project.id);
+                onListChanged();
+                onOpen(res.data.id);
+              } catch (err) {
+                setError(errorMessage(err, "Couldn't reuse the project."));
+              }
+            }}
+          >
+            <Copy size={14} /> Reuse
+          </Button>
+        )}
         {!["planning", "generating"].includes(project.status) && (
           <Button
             variant="danger"
@@ -556,6 +604,7 @@ function ProjectView({ id, options, canPublish, onBack, onListChanged }) {
             <Trash2 size={14} /> Delete
           </Button>
         )}
+        </div>
       </div>
       <ErrorBox>{error}</ErrorBox>
 
@@ -695,7 +744,7 @@ export default function ScriptToVideoPage() {
             />
           )}
           {options && selected && !showNew && (
-            <ProjectView id={selected} options={options} canPublish={options.can_publish && can("content.upload")} onBack={() => setSelected(null)} onListChanged={() => setVersion((n) => n + 1)} />
+            <ProjectView id={selected} options={options} canPublish={options.can_publish && can("content.upload")} onBack={() => setSelected(null)} onListChanged={() => setVersion((n) => n + 1)} onOpen={(pid) => setSelected(pid)} />
           )}
           {!selected && !showNew && list.items?.length > 0 && <Empty>Choose a project, or start a new one.</Empty>}
         </div>
